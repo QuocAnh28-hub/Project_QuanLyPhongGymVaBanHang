@@ -114,6 +114,11 @@ async function ensureFaceSchema() {
           ON DELETE SET NULL ON UPDATE CASCADE
       )
     `);
+    await q.query(`
+      DELETE km FROM hoivienkhuonmat km
+      INNER JOIN hoivien hv ON hv.HoiVienID = km.HoiVienID
+      WHERE hv.AnhDaiDien IS NULL OR hv.AnhDaiDien = '' OR km.AnhNguon IS NULL OR km.AnhNguon <> hv.AnhDaiDien
+    `);
 
     const [qrCols] = await q.query(`
       SELECT IS_NULLABLE FROM information_schema.columns
@@ -314,7 +319,8 @@ const FaceCheckin = {
       SELECT
         (SELECT COUNT(*) FROM hoivien WHERE TrangThai = 'ACTIVE') AS totalActiveMembers,
         (SELECT COUNT(*) FROM hoivien WHERE TrangThai = 'ACTIVE' AND AnhDaiDien IS NOT NULL AND AnhDaiDien <> '') AS membersWithAvatar,
-        (SELECT COUNT(*) FROM hoivienkhuonmat km INNER JOIN hoivien hv ON hv.HoiVienID = km.HoiVienID WHERE hv.TrangThai = 'ACTIVE') AS enrolledCount
+        (SELECT COUNT(*) FROM hoivienkhuonmat km INNER JOIN hoivien hv ON hv.HoiVienID = km.HoiVienID
+         WHERE hv.TrangThai = 'ACTIVE' AND hv.AnhDaiDien IS NOT NULL AND hv.AnhDaiDien <> '' AND km.AnhNguon = hv.AnhDaiDien) AS enrolledCount
     `);
     const [recentLogs] = await q.query(`
       SELECT l.LogID, l.HoiVienID, hv.HoTen, l.KetQua, l.DoTuongDong, l.KhoangCach, l.LyDo, l.CheDo,
@@ -379,7 +385,9 @@ const FaceCheckin = {
       SELECT hv.HoiVienID, hv.HoTen, hv.SoDienThoai, hv.AnhDaiDien, hv.TrangThai,
         km.AnhNguon,
         DATE_FORMAT(km.UpdatedAt, '%Y-%m-%d %H:%i:%s') AS FaceUpdatedAt,
-        CASE WHEN km.HoiVienID IS NULL THEN 0 ELSE 1 END AS HasFace
+        CASE WHEN km.HoiVienID IS NOT NULL
+          AND hv.AnhDaiDien IS NOT NULL AND hv.AnhDaiDien <> ''
+          AND km.AnhNguon = hv.AnhDaiDien THEN 1 ELSE 0 END AS HasFace
       FROM hoivien hv
       LEFT JOIN hoivienkhuonmat km ON km.HoiVienID = hv.HoiVienID
       ORDER BY HasFace DESC, hv.HoTen ASC
@@ -387,29 +395,57 @@ const FaceCheckin = {
     return rows.map((row) => ({ ...row, HasFace: Boolean(row.HasFace) }));
   },
 
-  async enrollFace(hoiVienId, descriptorInput, source = null) {
+  async getAvatarSource(hoiVienId) {
+    const id = Number(hoiVienId);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw appError(400, 'INVALID_MEMBER_ID', 'HoiVienID không hợp lệ.');
+    }
+    const [rows] = await db.promise().query(
+      'SELECT HoiVienID, HoTen, AnhDaiDien FROM hoivien WHERE HoiVienID = ? LIMIT 1',
+      [id]
+    );
+    if (!rows.length) {
+      throw appError(404, 'MEMBER_NOT_FOUND', 'Không tìm thấy hội viên.');
+    }
+    return rows[0];
+  },
+
+  async enrollFace(hoiVienId, descriptorInput) {
     await ensureFaceSchema();
     const id = Number(hoiVienId);
     if (!Number.isInteger(id) || id <= 0) {
       throw appError(400, 'INVALID_MEMBER_ID', 'HoiVienID không hợp lệ.');
     }
-    const vector = validateDescriptor(descriptorInput);
     const q = db.promise();
     const [members] = await q.query('SELECT HoiVienID, HoTen, AnhDaiDien FROM hoivien WHERE HoiVienID = ? LIMIT 1', [id]);
     if (!members.length) {
       throw appError(404, 'MEMBER_NOT_FOUND', 'Không tìm thấy hội viên.');
     }
-    const cleanSource = typeof source === 'string' && source.trim() ? source.trim().slice(0, 255) : (members[0].AnhDaiDien || 'CAMERA');
+    const avatarPath = typeof members[0].AnhDaiDien === 'string' ? members[0].AnhDaiDien.trim() : '';
+    if (!avatarPath) {
+      await q.query('DELETE FROM hoivienkhuonmat WHERE HoiVienID = ?', [id]);
+      throw appError(400, 'AVATAR_MISSING', 'Hội viên chưa có ảnh đại diện để đối chiếu khuôn mặt.');
+    }
+    if (descriptorInput === null) {
+      await q.query('DELETE FROM hoivienkhuonmat WHERE HoiVienID = ?', [id]);
+      return {
+        HoiVienID: id,
+        HoTen: members[0].HoTen,
+        AnhNguon: null,
+        HasFace: false,
+      };
+    }
+    const vector = validateDescriptor(descriptorInput);
     await q.query(
       `INSERT INTO hoivienkhuonmat (HoiVienID, EmbeddingJson, AnhNguon)
        VALUES (?, ?, ?)
        ON DUPLICATE KEY UPDATE EmbeddingJson = VALUES(EmbeddingJson), AnhNguon = VALUES(AnhNguon), UpdatedAt = NOW()`,
-      [id, JSON.stringify(vector), cleanSource]
+      [id, JSON.stringify(vector), avatarPath.slice(0, 255)]
     );
     return {
       HoiVienID: id,
       HoTen: members[0].HoTen,
-      AnhNguon: cleanSource,
+      AnhNguon: avatarPath,
       HasFace: true,
     };
   },
@@ -437,6 +473,9 @@ const FaceCheckin = {
       SELECT km.HoiVienID, km.EmbeddingJson, hv.HoTen
       FROM hoivienkhuonmat km
       INNER JOIN hoivien hv ON hv.HoiVienID = km.HoiVienID
+      WHERE hv.AnhDaiDien IS NOT NULL
+        AND hv.AnhDaiDien <> ''
+        AND km.AnhNguon = hv.AnhDaiDien
     `);
 
     if (!enrolledRows.length) {

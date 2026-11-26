@@ -1,4 +1,8 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const FaceCheckin = require('../models/face-checkin.model');
+
+const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
 
 function handleError(res, error, fallback) {
   if (error?.status) {
@@ -38,10 +42,45 @@ const FaceCheckinController = {
     }
   },
 
+  getAvatar: async (req, res) => {
+    try {
+      const member = await FaceCheckin.getAvatarSource(req.params.HoiVienID);
+      const source = typeof member.AnhDaiDien === 'string' ? member.AnhDaiDien.trim() : '';
+      if (!source) {
+        return res.status(404).json({ message: 'Hội viên chưa có ảnh đại diện.' });
+      }
+      if (source.startsWith('/uploads/')) {
+        const relative = source.replace(/^\/uploads\//, '');
+        const resolved = path.resolve(UPLOADS_ROOT, relative);
+        if (!resolved.startsWith(`${UPLOADS_ROOT}${path.sep}`) || !fs.existsSync(resolved)) {
+          return res.status(404).json({ message: 'Không tìm thấy file ảnh đại diện.' });
+        }
+        return res.sendFile(resolved);
+      }
+      if (/^https?:\/\//i.test(source)) {
+        const upstream = await fetch(source, { signal: AbortSignal.timeout(8000) });
+        if (!upstream.ok) {
+          return res.status(404).json({ message: 'Không thể tải ảnh đại diện từ URL.' });
+        }
+        const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+        if (!contentType.startsWith('image/')) {
+          return res.status(400).json({ message: 'URL không phải là tệp ảnh hợp lệ.' });
+        }
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        res.set('Content-Type', contentType);
+        res.set('Cache-Control', 'no-store');
+        return res.send(buffer);
+      }
+      return res.status(400).json({ message: 'Đường dẫn ảnh đại diện không hợp lệ.' });
+    } catch (error) {
+      handleError(res, error, 'Không thể tải ảnh đại diện hội viên.');
+    }
+  },
+
   enroll: async (req, res) => {
     try {
-      const result = await FaceCheckin.enrollFace(req.body?.HoiVienID, req.body?.descriptor, req.body?.AnhNguon);
-      res.json({ message: 'Đã lưu dữ liệu khuôn mặt hội viên.', data: result });
+      const result = await FaceCheckin.enrollFace(req.body?.HoiVienID, req.body?.descriptor);
+      res.json({ message: 'Đã lưu dữ liệu khuôn mặt từ ảnh đại diện hội viên.', data: result });
     } catch (error) {
       handleError(res, error, 'Không thể lưu dữ liệu khuôn mặt hội viên.');
     }

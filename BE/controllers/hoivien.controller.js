@@ -1,4 +1,10 @@
+const db = require('../common/db');
 const Hoivien = require('../models/hoivien.model');
+
+function invalidateFaceVector(hoiVienId) {
+  if (!hoiVienId) return;
+  db.query('DELETE FROM hoivienkhuonmat WHERE HoiVienID = ?', [hoiVienId], () => {});
+}
 
 const positiveId = (value) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 const editable = ['HoTen', 'NgaySinh', 'GioiTinh', 'SoDienThoai', 'DiaChi', 'AnhDaiDien', 'ChieuCao', 'CanNang', 'MucTieuTheHinh'];
@@ -33,6 +39,7 @@ const HoivienController = {
     Hoivien.updateProfileByAccount(id, fields, (err, row) => {
       if (err) return res.status(500).json({ message: 'Không thể cập nhật hồ sơ' });
       if (!row) return res.status(404).json({ message: 'Không tìm thấy hồ sơ hội viên' });
+      if (Object.hasOwn(fields, 'AnhDaiDien')) invalidateFaceVector(row.HoiVienID);
       res.json(row);
     });
   },
@@ -99,6 +106,7 @@ const HoivienController = {
           error: err
         });
       }
+      if (data && Object.hasOwn(data, 'AnhDaiDien')) invalidateFaceVector(id);
 
       res.json({
         message: 'Cập nhật thành công',

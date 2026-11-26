@@ -14,6 +14,7 @@ router.get('/admin/members', CheckinController.searchAdminMembers);
 router.get('/admin/face/settings', requireRole('ADMIN', 'STAFF'), FaceCheckinController.getSettings);
 router.put('/admin/face/settings', requireRole('ADMIN', 'STAFF'), FaceCheckinController.updateSettings);
 router.get('/admin/face/members', requireRole('ADMIN', 'STAFF'), FaceCheckinController.listMembers);
+router.get('/admin/face/avatar/:HoiVienID', requireRole('ADMIN', 'STAFF'), FaceCheckinController.getAvatar);
 router.post('/admin/face/enroll', requireRole('ADMIN', 'STAFF'), FaceCheckinController.enroll);
 router.delete('/admin/face/enroll/:HoiVienID', requireRole('ADMIN', 'STAFF'), FaceCheckinController.removeEnroll);
 router.post('/admin/face/recognize', requireRole('ADMIN', 'STAFF'), FaceCheckinController.recognize);

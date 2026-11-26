@@ -14,6 +14,7 @@ let settingsRow = {
   UpdatedAt: '2026-11-26 10:00:00',
 };
 let enrolled = [];
+let memberAvatar = '/uploads/members/a.png';
 let activeSession = null;
 let logs = [];
 let checkins = [];
@@ -56,11 +57,27 @@ function handleQuery(sql, params = []) {
     return [logs.slice().reverse()];
   }
   if (sql.includes('SELECT HoiVienID, HoTen, AnhDaiDien FROM hoivien WHERE HoiVienID = ?')) {
-    return [Number(params[0]) === 8 ? [{ HoiVienID: 8, HoTen: 'Nguyen Van A', AnhDaiDien: '/uploads/members/a.png' }] : []];
+    return [Number(params[0]) === 8 ? [{ HoiVienID: 8, HoTen: 'Nguyen Van A', AnhDaiDien: memberAvatar }] : []];
+  }
+  if (sql.includes('SELECT hv.HoiVienID, hv.HoTen, hv.SoDienThoai, hv.AnhDaiDien, hv.TrangThai')) {
+    return [[{
+      HoiVienID: 8,
+      HoTen: 'Nguyen Van A',
+      SoDienThoai: '0912345678',
+      AnhDaiDien: memberAvatar,
+      TrangThai: 'ACTIVE',
+      AnhNguon: enrolled[0]?.AnhNguon === memberAvatar ? enrolled[0].AnhNguon : null,
+      FaceUpdatedAt: enrolled[0]?.AnhNguon === memberAvatar ? '2026-11-26 10:00:00' : null,
+      HasFace: enrolled[0]?.AnhNguon && enrolled[0].AnhNguon === memberAvatar ? 1 : 0,
+    }]];
   }
   if (sql.startsWith('INSERT INTO hoivienkhuonmat')) {
     enrolled = enrolled.filter((item) => item.HoiVienID !== params[0]);
     enrolled.push({ HoiVienID: params[0], EmbeddingJson: params[1], AnhNguon: params[2], HoTen: 'Nguyen Van A' });
+    return [{ affectedRows: 1 }];
+  }
+  if (sql.startsWith('DELETE km FROM hoivienkhuonmat')) {
+    enrolled = enrolled.filter((item) => item.HoiVienID !== 8 || (memberAvatar && item.AnhNguon === memberAvatar));
     return [{ affectedRows: 1 }];
   }
   if (sql.startsWith('DELETE FROM hoivienkhuonmat')) {
@@ -69,7 +86,7 @@ function handleQuery(sql, params = []) {
     return [{ affectedRows: before - enrolled.length }];
   }
   if (sql.includes('FROM hoivienkhuonmat km')) {
-    return [enrolled];
+    return [enrolled.filter((item) => item.HoiVienID !== 8 || (memberAvatar && item.AnhNguon === memberAvatar))];
   }
   if (sql.includes('FROM hoivien hv') && sql.includes('INNER JOIN taikhoan tk')) {
     return [[{
@@ -77,7 +94,7 @@ function handleQuery(sql, params = []) {
       TaiKhoanID: 21,
       HoTen: 'Nguyen Van A',
       SoDienThoai: '0912345678',
-      AnhDaiDien: '/uploads/members/a.png',
+      AnhDaiDien: memberAvatar,
       TrangThaiHoiVien: 'ACTIVE',
       TrangThaiTaiKhoan: 'ACTIVE',
     }]];
@@ -204,6 +221,8 @@ test('Face Check-In settings, enrollment, verification, auto check-in and RBAC',
       body: JSON.stringify({ HoiVienID: 8, descriptor: makeDescriptor(0.25), AnhNguon: 'CAMERA' }),
     });
     assert.equal(enrollRes.status, 200);
+    const enrollBody = await enrollRes.json();
+    assert.equal(enrollBody.data.AnhNguon, '/uploads/members/a.png');
 
     // OFF mode rejects recognize
     const offRecognize = await fetch(`${base}/recognize`, {
@@ -278,6 +297,46 @@ test('Face Check-In settings, enrollment, verification, auto check-in and RBAC',
     assert.equal(autoRes.matched, true);
     assert.equal(autoRes.checkedIn, true);
     assert.equal(autoRes.checkin.PhuongThuc, 'FACE');
+
+    // Changing member's Avatar invalidates the stale face descriptor immediately
+    memberAvatar = '/uploads/members/cartoon-brain.png';
+    const staleRes = await (await fetch(`${base}/recognize`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ descriptor: makeDescriptor(0.25) }),
+    })).json();
+    assert.equal(staleRes.matched, false);
+    assert.equal(staleRes.checkedIn, false);
+
+    const membersAfterAvatarChange = await (await fetch(`${base}/members`, { headers })).json();
+    assert.equal(membersAfterAvatarChange[0].HasFace, false);
+
+    // Non-face avatar sends null descriptor -> stays cleared; missing avatar rejects 400
+    const clearNullRes = await fetch(`${base}/enroll`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ HoiVienID: 8, descriptor: null }),
+    });
+    assert.equal(clearNullRes.status, 200);
+
+    memberAvatar = null;
+    const noAvatarRes = await fetch(`${base}/enroll`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ HoiVienID: 8, descriptor: makeDescriptor(0.25) }),
+    });
+    assert.equal(noAvatarRes.status, 400);
+
+    // Re-enroll with fresh avatar then remove
+    memberAvatar = '/uploads/members/b.png';
+    assert.equal(
+      (await fetch(`${base}/enroll`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ HoiVienID: 8, descriptor: makeDescriptor(0.25) }),
+      })).status,
+      200
+    );
 
     // Remove enrolled face
     const delRes = await (await fetch(`${base}/enroll/8`, { method: 'DELETE', headers })).json();

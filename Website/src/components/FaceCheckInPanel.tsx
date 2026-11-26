@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Modal } from './AdminLayout'
 import { resolveBackendImageUrl } from '../services/images'
 import {
   confirmCheckIn as confirmQrCheckInApi,
@@ -10,6 +9,7 @@ import { formatDate } from '../services/members'
 import {
   confirmFaceCheckIn,
   enrollMemberFace,
+  fetchMemberAvatarBlobUrl,
   getFaceMembers,
   getFaceOverview,
   recognizeFace,
@@ -156,14 +156,21 @@ export default function FaceCheckInPanel({
   const [scanResult, setScanResult] = useState<FaceRecognizeResult | null>(null)
   const [confirmingCheckIn, setConfirmingCheckIn] = useState(false)
 
-  // Enrollment capture modal state
-  const [enrollingMember, setEnrollingMember] = useState<FaceMember | null>(null)
-  const enrollVideoRef = useRef<HTMLVideoElement>(null)
-  const [enrollShot, setEnrollShot] = useState<string | null>(null)
-  const [enrollDescriptor, setEnrollDescriptor] = useState<number[] | null>(null)
-  const [enrollFaces, setEnrollFaces] = useState<FaceBox[]>([])
-  const [enrollBusy, setEnrollBusy] = useState(false)
-  const [enrollError, setEnrollError] = useState('')
+  const checkedNoFaceAvatarsRef = useRef<Set<string>>(new Set())
+  const avatarSyncPromiseRef = useRef<Promise<{
+    total: number
+    synced: number
+    noFace: number
+    failed: number
+  }> | null>(null)
+  const syncAvatarMembersRef = useRef<
+    ((options?: { resyncAll?: boolean; reportProgress?: boolean; refreshAfter?: boolean }) => Promise<{
+      total: number
+      synced: number
+      noFace: number
+      failed: number
+    }>) | null
+  >(null)
 
   // Simultaneous QR Check-In state
   const [qrCode, setQrCode] = useState('')
@@ -281,52 +288,110 @@ export default function FaceCheckInPanel({
     }
   }
 
+  const syncAvatarMembers = useCallback(
+    async (options?: {
+      resyncAll?: boolean
+      reportProgress?: boolean
+      refreshAfter?: boolean
+    }) => {
+      const resyncAll = Boolean(options?.resyncAll)
+      const reportProgress = Boolean(options?.reportProgress)
+      const refreshAfter = options?.refreshAfter ?? true
+
+      if (resyncAll) {
+        checkedNoFaceAvatarsRef.current.clear()
+      }
+
+      const run = async () => {
+        await loadFaceModels()
+        const latestMembers = await getFaceMembers()
+        const targets = latestMembers.filter((member) => {
+          if (member.TrangThai !== 'ACTIVE' || !member.AnhDaiDien) return false
+          if (resyncAll) return true
+          if (member.HasFace) return false
+          return !checkedNoFaceAvatarsRef.current.has(`${member.HoiVienID}:${member.AnhDaiDien}`)
+        })
+
+        if (!targets.length) {
+          return { total: 0, synced: 0, noFace: 0, failed: 0 }
+        }
+
+        let synced = 0
+        let noFace = 0
+        let failed = 0
+        for (let i = 0; i < targets.length; i += 1) {
+          const member = targets[i]
+          if (reportProgress) {
+            setSyncProgress(`Đang đồng bộ ${i + 1}/${targets.length}: ${member.HoTen}...`)
+          }
+          let blobUrl: string | null = null
+          try {
+            blobUrl = await fetchMemberAvatarBlobUrl(member.HoiVienID)
+            if (!blobUrl) {
+              failed += 1
+              continue
+            }
+            const descriptor = await extractFaceFromImageUrl(blobUrl)
+            if (!descriptor) {
+              checkedNoFaceAvatarsRef.current.add(`${member.HoiVienID}:${member.AnhDaiDien}`)
+              await enrollMemberFace(member.HoiVienID, null).catch(() => undefined)
+              noFace += 1
+              continue
+            }
+            await enrollMemberFace(member.HoiVienID, descriptor)
+            synced += 1
+          } catch {
+            failed += 1
+          } finally {
+            if (blobUrl) {
+              URL.revokeObjectURL(blobUrl)
+            }
+          }
+        }
+
+        if (refreshAfter) {
+          await loadData()
+        }
+        return { total: targets.length, synced, noFace, failed }
+      }
+
+      const queued = (avatarSyncPromiseRef.current ?? Promise.resolve()).then(run, run)
+      avatarSyncPromiseRef.current = queued
+      try {
+        return await queued
+      } finally {
+        if (avatarSyncPromiseRef.current === queued) {
+          avatarSyncPromiseRef.current = null
+        }
+      }
+    },
+    [loadData]
+  )
+
+  useEffect(() => {
+    syncAvatarMembersRef.current = syncAvatarMembers
+  }, [syncAvatarMembers])
+
   const syncFromAvatars = async (resyncAll: boolean) => {
     if (syncing) return
     setSyncing(true)
     setError('')
     setNotice('')
-    setSyncProgress('Đang tải mô hình AI nhận diện khuôn mặt...')
+    setSyncProgress('Đang tải mô hình AI và kiểm tra ảnh đại diện hội viên...')
     try {
-      await loadFaceModels()
-      const targets = members.filter(
-        (member) =>
-          member.TrangThai === 'ACTIVE' &&
-          member.AnhDaiDien &&
-          (resyncAll || !member.HasFace)
-      )
-      if (!targets.length) {
+      const result = await syncAvatarMembers({
+        resyncAll,
+        reportProgress: true,
+        refreshAfter: true,
+      })
+      if (!result.total) {
         setNotice('Tất cả hội viên có ảnh đại diện đều đã được đồng bộ khuôn mặt.')
         return
       }
-      let synced = 0
-      let noFace = 0
-      let failed = 0
-      for (let i = 0; i < targets.length; i += 1) {
-        const member = targets[i]
-        setSyncProgress(`Đang đồng bộ ${i + 1}/${targets.length}: ${member.HoTen}...`)
-        const imageUrl = resolveBackendImageUrl(member.AnhDaiDien)
-        if (!imageUrl) {
-          failed += 1
-          continue
-        }
-        try {
-          const descriptor = await extractFaceFromImageUrl(imageUrl)
-          if (!descriptor) {
-            noFace += 1
-            continue
-          }
-          await enrollMemberFace(member.HoiVienID, descriptor, member.AnhDaiDien || undefined)
-          synced += 1
-        } catch {
-          failed += 1
-        }
-      }
-      await loadData()
       setNotice(
-        `Đồng bộ hoàn tất: ${synced} thành công` +
-          (noFace ? `, ${noFace} ảnh chưa phát hiện rõ khuôn mặt` : '') +
-          (failed ? `, ${failed} lỗi tải ảnh` : '') +
+        `Đồng bộ hoàn tất: ${result.synced} thành công` +
+          (result.noFace ? `, ${result.noFace} ảnh chưa phát hiện rõ khuôn mặt` : '') +
+          (result.failed ? `, ${result.failed} lỗi tải ảnh` : '') +
           '.'
       )
     } catch (err) {
@@ -358,6 +423,11 @@ export default function FaceCheckInPanel({
 
     const init = async () => {
       try {
+        void syncAvatarMembersRef.current?.({
+          resyncAll: false,
+          reportProgress: false,
+          refreshAfter: true,
+        }).catch(() => undefined)
         const [media] = await Promise.all([
           navigator.mediaDevices.getUserMedia({
             video: { width: 1280, height: 720, facingMode: 'user' },
@@ -434,6 +504,8 @@ export default function FaceCheckInPanel({
       }
 
       setCapturedFaces(extracted.boxes)
+      // Luôn đồng bộ những hội viên mới đổi Avatar trước khi đối chiếu
+      await syncAvatarMembers({ resyncAll: false, reportProgress: false, refreshAfter: false })
       const result = await recognizeFace(extracted.descriptor)
       setScanResult(result)
       if (result.checkedIn) {
@@ -450,7 +522,7 @@ export default function FaceCheckInPanel({
       processingRef.current = false
       setProcessingFrame(false)
     }
-  }, [loadData, onCheckInSuccess, settings?.CooldownSeconds])
+  }, [loadData, onCheckInSuccess, settings?.CooldownSeconds, syncAvatarMembers])
 
   // Live face box detection & optional auto-capture loop
   useEffect(() => {
@@ -533,87 +605,6 @@ export default function FaceCheckInPanel({
       setError(err instanceof Error ? err.message : 'Không thể xác nhận Check-In.')
     } finally {
       setConfirmingCheckIn(false)
-    }
-  }
-
-  // Enrollment modal webcam lifecycle
-  useEffect(() => {
-    if (!enrollingMember || enrollShot) return
-    let mounted = true
-    let stream: MediaStream | null = null
-
-    const start = async () => {
-      try {
-        const [media] = await Promise.all([
-          navigator.mediaDevices.getUserMedia({
-            video: { width: 960, height: 720, facingMode: 'user' },
-            audio: false,
-          }),
-          loadFaceModels(),
-        ])
-        if (!mounted) {
-          media.getTracks().forEach((track) => track.stop())
-          return
-        }
-        stream = media
-        if (enrollVideoRef.current) {
-          enrollVideoRef.current.srcObject = media
-          await enrollVideoRef.current.play().catch(() => undefined)
-        }
-      } catch {
-        if (mounted) setEnrollError('Không thể mở camera để chụp ảnh khuôn mặt.')
-      }
-    }
-
-    void start()
-    return () => {
-      mounted = false
-      stream?.getTracks().forEach((track) => track.stop())
-    }
-  }, [enrollingMember, enrollShot])
-
-  const captureEnrollPhoto = async () => {
-    const video = enrollVideoRef.current
-    if (!video || !video.videoWidth || enrollBusy) return
-    setEnrollBusy(true)
-    setEnrollError('')
-    try {
-      const canvas = document.createElement('canvas')
-      canvas.width = video.videoWidth
-      canvas.height = video.videoHeight
-      canvas.getContext('2d')?.drawImage(video, 0, 0)
-      const shot = canvas.toDataURL('image/jpeg', 0.9)
-      const extracted = await extractFaceDescriptor(canvas)
-      if (!extracted) {
-        setEnrollError('Không tìm thấy khuôn mặt rõ nét trong ảnh. Vui lòng nhìn thẳng và chụp lại.')
-        return
-      }
-      setEnrollShot(shot)
-      setEnrollDescriptor(extracted.descriptor)
-      setEnrollFaces(extracted.boxes)
-    } catch (err) {
-      setEnrollError(err instanceof Error ? err.message : 'Không thể phân tích khuôn mặt.')
-    } finally {
-      setEnrollBusy(false)
-    }
-  }
-
-  const saveEnrolledFace = async () => {
-    if (!enrollingMember || !enrollDescriptor || enrollBusy) return
-    setEnrollBusy(true)
-    setEnrollError('')
-    try {
-      await enrollMemberFace(enrollingMember.HoiVienID, enrollDescriptor, 'CAMERA')
-      setNotice(`Đã đăng ký khuôn mặt từ camera cho ${enrollingMember.HoTen}.`)
-      setEnrollingMember(null)
-      setEnrollShot(null)
-      setEnrollDescriptor(null)
-      setEnrollFaces([])
-      await loadData()
-    } catch (err) {
-      setEnrollError(err instanceof Error ? err.message : 'Không thể lưu dữ liệu khuôn mặt.')
-    } finally {
-      setEnrollBusy(false)
     }
   }
 
@@ -919,27 +910,13 @@ export default function FaceCheckInPanel({
                     </strong>
                     <small>
                       {member.HasFace ? (
-                        <span className="face-badge-ok">
-                          Đã lưu mặt ({member.AnhNguon === 'CAMERA' ? 'Camera' : 'Ảnh hồ sơ'})
-                        </span>
+                        <span className="face-badge-ok">Đã lưu mặt (Ảnh đại diện)</span>
                       ) : (
-                        <span className="face-badge-miss">Chưa có dữ liệu mặt</span>
+                        <span className="face-badge-miss">Chưa đồng bộ ảnh đại diện</span>
                       )}
                     </small>
                   </div>
                   <div className="face-member-actions">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEnrollingMember(member)
-                        setEnrollShot(null)
-                        setEnrollDescriptor(null)
-                        setEnrollFaces([])
-                        setEnrollError('')
-                      }}
-                    >
-                      Chụp từ Camera
-                    </button>
                     {member.HasFace && (
                       <button
                         type="button"
@@ -1342,92 +1319,6 @@ export default function FaceCheckInPanel({
             ))}
           </div>
         </div>
-      )}
-
-      {enrollingMember && (
-        <Modal
-          title={`Đăng ký khuôn mặt: ${enrollingMember.HoTen} (HV-${enrollingMember.HoiVienID})`}
-          onClose={() => {
-            if (!enrollBusy) {
-              setEnrollingMember(null)
-              setEnrollShot(null)
-            }
-          }}
-        >
-          <div className="face-enroll-modal">
-            <div className="face-camera-stage">
-              {!enrollShot ? (
-                <video ref={enrollVideoRef} autoPlay playsInline muted />
-              ) : (
-                <>
-                  <img
-                    src={enrollShot}
-                    alt="Ảnh khuôn mặt vừa chụp"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                  {enrollFaces.map((face, index) => (
-                    <div
-                      key={`${face.x}-${face.y}-${index}`}
-                      className={`face-box ${face.selected ? 'selected' : ''}`}
-                      style={{
-                        left: `${face.x * 100}%`,
-                        top: `${face.y * 100}%`,
-                        width: `${face.width * 100}%`,
-                        height: `${face.height * 100}%`,
-                      }}
-                    >
-                      <span>{face.selected ? 'Mặt được chọn' : 'Phát hiện'}</span>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-            {enrollError && <p className="face-error">{enrollError}</p>}
-            <footer>
-              {!enrollShot ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={enrollBusy}
-                    onClick={() => setEnrollingMember(null)}
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="button"
-                    className="face-primary"
-                    disabled={enrollBusy}
-                    onClick={() => void captureEnrollPhoto()}
-                  >
-                    {enrollBusy ? 'Đang xử lý…' : 'Chụp khuôn mặt'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={enrollBusy}
-                    onClick={() => {
-                      setEnrollShot(null)
-                      setEnrollDescriptor(null)
-                      setEnrollFaces([])
-                    }}
-                  >
-                    Chụp lại
-                  </button>
-                  <button
-                    type="button"
-                    className="face-primary"
-                    disabled={enrollBusy}
-                    onClick={() => void saveEnrolledFace()}
-                  >
-                    {enrollBusy ? 'Đang lưu…' : 'Lưu dữ liệu khuôn mặt'}
-                  </button>
-                </>
-              )}
-            </footer>
-          </div>
-        </Modal>
       )}
     </section>
   )
