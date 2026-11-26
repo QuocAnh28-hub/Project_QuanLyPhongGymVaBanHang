@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  canAccessPage,
   clearSession,
+  defaultPageForRole,
   logout,
   restoreSession,
   type AdminSession,
@@ -42,6 +44,7 @@ function App() {
     void restoreSession().then((value) => {
       if (active) {
         setSession(value)
+        if (value) setActivePage(defaultPageForRole(value.account.VaiTro))
         setCheckingSession(false)
       }
     })
@@ -111,7 +114,6 @@ function App() {
     },
     'Hóa đơn': { tabs: [], pages: [<RevenueInvoicePage key="vat" />] },
   }
-  const activeModule = moduleViews[activePage]
 
   if (checkingSession)
     return (
@@ -123,7 +125,7 @@ function App() {
     return (
       <Login
         onLogin={(value) => {
-          setActivePage('Dashboard')
+          setActivePage(defaultPageForRole(value.account.VaiTro))
           setModuleTab(0)
           setSelectedMember(null)
           setShowActivityHistory(false)
@@ -132,11 +134,18 @@ function App() {
       />
     )
 
+  const currentPage = canAccessPage(session.account.VaiTro, activePage)
+    ? activePage
+    : defaultPageForRole(session.account.VaiTro)
+  const currentModule = moduleViews[currentPage]
+
   return (
     <main className="app-shell">
       <Navigation
-        activeItem={activePage}
+        role={session.account.VaiTro}
+        activeItem={currentPage}
         onNavigate={(item) => {
+          if (!canAccessPage(session.account.VaiTro, item)) return
           setActivePage(item)
           setModuleTab(0)
           setSelectedMember(null)
@@ -149,13 +158,13 @@ function App() {
       />
       <section className="workspace">
         <Header account={session.account} />
-        {activePage === 'Nhân viên' ? (
+        {currentPage === 'Nhân viên' ? (
           <Employees />
-        ) : activePage === 'Báo cáo thống kê' ? (
+        ) : currentPage === 'Báo cáo thống kê' ? (
           <Reports />
-        ) : activePage === 'Khuyến mãi' ? (
+        ) : currentPage === 'Khuyến mãi' ? (
           <Promotions />
-        ) : activePage === 'Hội viên' ? (
+        ) : currentPage === 'Hội viên' ? (
           selectedMember ? (
             showActivityHistory ? (
               <ActivityHistory
@@ -172,11 +181,11 @@ function App() {
           ) : (
             <MemberList onSelectMember={setSelectedMember} />
           )
-        ) : activeModule ? (
+        ) : currentModule ? (
           <div className="module-content">
-            {activeModule.tabs.length > 0 && (
-              <nav className="module-tabs" aria-label={`Trang ${activePage}`}>
-                {activeModule.tabs.map((label, index) => (
+            {currentModule.tabs.length > 0 && (
+              <nav className="module-tabs" aria-label={`Trang ${currentPage}`}>
+                {currentModule.tabs.map((label, index) => (
                   <button
                     key={label}
                     type="button"
@@ -188,11 +197,12 @@ function App() {
                 ))}
               </nav>
             )}
-            {activeModule.pages[moduleTab]}
+            {currentModule.pages[moduleTab]}
           </div>
         ) : (
           <DashboardPage
             onNavigate={(page, tab = 0) => {
+              if (!canAccessPage(session.account.VaiTro, page)) return
               setActivePage(page)
               setModuleTab(tab)
               setSelectedMember(null)

@@ -37,7 +37,9 @@ export default function Header({
       <div className="user">
         <span>
           {account.Email}
-          <small>Quản trị viên</small>
+          <small>
+            {account.VaiTro === 'STAFF' ? 'Nhân viên' : 'Quản trị viên'}
+          </small>
         </span>
         <b aria-label="Tài khoản">♙</b>
       </div>

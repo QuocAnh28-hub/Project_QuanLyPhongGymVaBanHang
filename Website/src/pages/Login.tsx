@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { login, type AdminSession } from '../services/auth'
 
 function Icon({ name }: { name: string }) {
@@ -85,10 +85,10 @@ export default function Login({
           <span className="admin-badge">
             <i /> KHU VỰC GIÁM SÁT AN NINH NỘI BỘ
           </span>
-          <h2>Đăng nhập Quản trị Viên</h2>
+          <h2>Đăng nhập Quản trị & Nhân viên</h2>
           <p className="admin-description">
-            Vui lòng sử dụng tài khoản quản trị được cấp để truy cập trung tâm
-            điều hành.
+            Vui lòng sử dụng tài khoản quản trị hoặc nhân viên được cấp để truy
+            cập hệ thống.
           </p>
           <div className="admin-methods">
             {[
@@ -111,7 +111,7 @@ export default function Login({
           <div className="admin-divider">
             <span>HOẶC ĐỊNH DANH CÁN BỘ</span>
           </div>
-          <label htmlFor="admin-email">Email Quản trị</label>
+          <label htmlFor="admin-email">Email đăng nhập</label>
           <div className="admin-field">
             <Icon name="badge" />
             <input
@@ -175,9 +175,9 @@ export default function Login({
           <div className="admin-security">
             <Icon name="warning" />
             <p>
-              <b>Cảnh báo An ninh:</b> Khu vực chỉ dành cho quản trị viên được
-              cấp quyền. Không chia sẻ thông tin đăng nhập và luôn đăng xuất khi
-              sử dụng thiết bị dùng chung.
+              <b>Cảnh báo An ninh:</b> Khu vực chỉ dành cho quản trị viên và
+              nhân viên được cấp quyền. Không chia sẻ thông tin đăng nhập và
+              luôn đăng xuất khi sử dụng thiết bị dùng chung.
             </p>
           </div>
           <footer className="admin-support">

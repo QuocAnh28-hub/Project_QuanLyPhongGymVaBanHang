@@ -1,9 +1,30 @@
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 const storageKey = 'qa-admin-session'
+export const webAllowedRoles = new Set(['ADMIN', 'STAFF'])
+export const staffAllowedPages = [
+  'Hội viên',
+  'Check-In',
+  'Đơn hàng',
+  'Kho hàng',
+  'Hóa đơn',
+] as const
 export type AdminSession = {
   token: string
   expiresAt: number
   account: { TaiKhoanID: number; Email: string; VaiTro: string }
+}
+export function normalizeRole(role?: string) {
+  return role?.trim().toUpperCase() || ''
+}
+export function canAccessPage(role: string | undefined, page: string) {
+  const normalized = normalizeRole(role)
+  if (normalized === 'ADMIN') return true
+  if (normalized === 'STAFF')
+    return (staffAllowedPages as readonly string[]).includes(page)
+  return false
+}
+export function defaultPageForRole(role?: string) {
+  return normalizeRole(role) === 'STAFF' ? 'Hội viên' : 'Dashboard'
 }
 async function request(path: string, options: RequestInit = {}) {
   let response: Response
@@ -56,16 +77,17 @@ export async function login(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   })
-  if (
-    data.account?.VaiTro?.trim().toUpperCase() !== 'ADMIN' ||
-    !data.token ||
-    data.expiresAt <= Date.now()
-  )
-    throw new Error('Tài khoản không có quyền quản trị.')
+  const role = normalizeRole(data.account?.VaiTro)
+  if (!webAllowedRoles.has(role) || !data.token || data.expiresAt <= Date.now())
+    throw new Error('Tài khoản không có quyền truy cập hệ thống.')
+  const normalizedSession: AdminSession = {
+    ...data,
+    account: { ...data.account, VaiTro: role },
+  }
   clearSession()
   const storage = remember ? localStorage : sessionStorage
-  storage.setItem(storageKey, JSON.stringify(data))
-  return data
+  storage.setItem(storageKey, JSON.stringify(normalizedSession))
+  return normalizedSession
 }
 export async function restoreSession(): Promise<AdminSession | null> {
   try {
@@ -81,7 +103,16 @@ export async function restoreSession(): Promise<AdminSession | null> {
     const data = await request('session', {
       headers: { Authorization: `Bearer ${saved.token}` },
     })
-    return { ...data, token: saved.token }
+    const role = normalizeRole(data.account?.VaiTro)
+    if (!webAllowedRoles.has(role)) {
+      clearSession()
+      return null
+    }
+    return {
+      ...data,
+      account: { ...data.account, VaiTro: role },
+      token: saved.token,
+    }
   } catch {
     clearSession()
     return null

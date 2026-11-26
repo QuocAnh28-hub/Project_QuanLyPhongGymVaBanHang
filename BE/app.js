@@ -103,7 +103,8 @@ const routes = [
   ['/thuept', './routes/thuept.route']
 ];
 
-const adminOnly = new Set(['/apdungkhuyenmaidonhang','/apdungkhuyenmaigoitap','/apdungkhuyenmaipt','/danhmuc','/goitap','/hoadon','/kho','/khuyenmai','/nhanvien','/phieunhap','/reports','/sanpham','/taikhoan']);
+const adminOnly = new Set(['/apdungkhuyenmaidonhang','/apdungkhuyenmaigoitap','/apdungkhuyenmaipt','/danhmuc','/khuyenmai','/reports','/taikhoan']);
+const adminWriteOnly = new Set(['/goitap','/hoadon','/kho','/nhanvien','/sanpham']);
 const customerPaths = [
   /^POST \/ai-agent\/chat$/,
   /^GET \/checkin\/crowding$/,
@@ -116,7 +117,12 @@ const customerPaths = [
 ];
 async function authorizeApi(req, res, next) {
   if (req.auth.VaiTro === 'ADMIN') return next();
-  if (req.auth.VaiTro === 'STAFF') return adminOnly.has(req.baseUrl) ? res.status(403).json({ message: 'Chỉ Admin được thực hiện thao tác này.' }) : next();
+  if (req.auth.VaiTro === 'STAFF') {
+    if (adminOnly.has(req.baseUrl) || (adminWriteOnly.has(req.baseUrl) && req.method !== 'GET')) {
+      return res.status(403).json({ message: 'Chỉ Admin được thực hiện thao tác này.' });
+    }
+    return next();
+  }
   const fullPath = req.baseUrl + req.path;
 
   console.log("===== DEBUG AI AGENT =====");

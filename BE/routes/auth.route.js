@@ -13,7 +13,12 @@ async function login(req, res) {
     const account = rows[0];
     if (!account || !(await verifyPassword(password, account.MatKhau))) return res.status(401).json({ message: 'Email hoặc mật khẩu không đúng.' });
     if (account.TrangThai !== 'ACTIVE') return res.status(403).json({ message: 'Tài khoản không hoạt động.' });
-    if (req.requiredRole && String(account.VaiTro).toUpperCase() !== req.requiredRole) return res.status(403).json({ message: 'Bạn không có quyền đăng nhập tại đây.' });
+    const allowedRoles = Array.isArray(req.requiredRoles)
+      ? req.requiredRoles
+      : req.requiredRole
+        ? [req.requiredRole]
+        : null;
+    if (allowedRoles && !allowedRoles.includes(String(account.VaiTro).toUpperCase())) return res.status(403).json({ message: 'Bạn không có quyền đăng nhập tại đây.' });
     if (!isHash(account.MatKhau)) await db.promise().query('UPDATE taikhoan SET MatKhau = ? WHERE TaiKhoanID = ? AND MatKhau = ?', [await hashPassword(password), account.TaiKhoanID, account.MatKhau]);
     const token = signToken(account);
     res.set('Cache-Control', 'no-store').json({ token, expiresAt: Date.now() + 12 * 60 * 60 * 1000, account: publicAccount(account) });

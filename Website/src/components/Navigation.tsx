@@ -1,9 +1,12 @@
+import { canAccessPage } from '../services/auth'
+
 type NavigationItem = {
   label: string
   icon: string
 }
 
 type NavigationProps = {
+  role: string
   activeItem: string
   onNavigate: (item: string) => void
   onLogout: () => void
@@ -42,10 +45,18 @@ const navigation: { group: string; items: NavigationItem[] }[] = [
 ]
 
 export default function Navigation({
+  role,
   activeItem,
   onNavigate,
   onLogout,
 }: NavigationProps) {
+  const visibleGroups = navigation
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(({ label }) => canAccessPage(role, label)),
+    }))
+    .filter((section) => section.items.length > 0)
+
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -56,7 +67,7 @@ export default function Navigation({
         </div>
       </div>
       <nav aria-label="Điều hướng chính">
-        {navigation.map(({ group, items }) => (
+        {visibleGroups.map(({ group, items }) => (
           <section className="nav-group" key={group}>
             <p>{group}</p>
             {items.map(({ label, icon }) => (

@@ -45,6 +45,15 @@ test('Admin login, role/status checks, session validation and logout', async () 
     assert.equal((await fetch(`${base}/session`)).status, 401);
     assert.equal((await fetch(`${base}/session`, { headers: { Authorization: 'Bearer forged' } })).status, 401);
     assert.equal((await fetch(`${base}/logout`, { method: 'POST', headers })).status, 204);
+    account.VaiTro = 'STAFF';
+    const staffLogin = await post(credentials);
+    assert.equal(staffLogin.status, 200);
+    const staffSession = await staffLogin.json();
+    assert.equal(staffSession.account.VaiTro, 'STAFF');
+    const staffHeaders = { Authorization: `Bearer ${staffSession.token}` };
+    assert.equal((await fetch(`${base}/session`, { headers: staffHeaders })).status, 200);
+    assert.equal((await fetch(`${base}/employees`, { headers: staffHeaders })).status, 403);
+    assert.equal((await fetch(`${base}/logout`, { method: 'POST', headers: staffHeaders })).status, 204);
     account.VaiTro = 'MEMBER';
     assert.equal((await fetch(`${base}/session`, { headers })).status, 403);
     account = null;
