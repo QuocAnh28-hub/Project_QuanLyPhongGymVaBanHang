@@ -154,6 +154,20 @@ const CheckinController = {
   },
   adminCheckout,
 
+  getTodayOccupancy: (_req, res) => {
+    Checkin.getTodayOccupancy((err, result) => {
+      if (err) return apiError(res, err);
+      res.json(result);
+    });
+  },
+
+  checkoutOneToday: (_req, res) => {
+    Checkin.checkoutOneToday((err, result) => {
+      if (err) return apiError(res, err);
+      res.json({ message: 'Đã giảm 1 khách đang trong phòng.', data: result });
+    });
+  },
+
   preview: async (req, res) => {
     try {
       const input = await resolveCode(req.body?.code ?? req.body?.token);

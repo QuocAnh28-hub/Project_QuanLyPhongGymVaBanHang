@@ -8,6 +8,7 @@ export type CheckInRow = {
   ThoiGianCheckIn: string
   ThoiGianCheckOut?: string
   TrangThai: 'CHECKED_IN' | 'CHECKED_OUT'
+  PhuongThuc?: 'QR' | 'FACE'
 }
 export type QrRecord = {
   MaQRID: number
@@ -77,6 +78,20 @@ export const revokeQr = (id: number) =>
   request(`/api/maqr/${id}/revoke`, { method: 'PATCH' })
 export const checkout = (CheckInID: number) =>
   request<{ message: string; data: CheckInRow }>(`/api/checkin/admin/${CheckInID}/checkout`, { method: 'POST' })
+export const getTodayOccupancy = () =>
+  request<{
+    total: number
+    present: number
+    checkedOut: number
+    exitsToday: number
+  }>('/api/checkin/admin/occupancy')
+export const checkoutOneGuest = () =>
+  request<{
+    message: string
+    data: {
+      metrics: { total: number; present: number; checkedOut: number; exitsToday: number }
+    }
+  }>('/api/checkin/admin/checkout-one', { method: 'POST' })
 
 export type CheckInPreview = {
   token: string

@@ -22,7 +22,6 @@ import EquipmentPage from './pages/EquipmentPage'
 import CheckInLivePage from './pages/CheckInLivePage'
 import CheckInHistoryPage from './pages/CheckInHistoryPage'
 import CheckInQrPage from './pages/CheckInQrPage'
-import CheckInScanPage from './pages/CheckInScanPage'
 import TrainerPages from './pages/TrainerPages'
 import CatalogPage from './pages/CatalogPage'
 import ShopOrdersPage from './pages/ShopOrdersPage'
@@ -79,12 +78,11 @@ function App() {
       ],
     },
     'Check-In': {
-      tabs: ['Giám sát', 'Lịch sử', 'Quản lý QR', 'Quét / Nhập mã'],
+      tabs: ['Giám sát', 'Lịch sử', 'Quản lý QR'],
       pages: [
         <CheckInLivePage key="live" />,
         <CheckInHistoryPage key="history" />,
         <CheckInQrPage key="qr" />,
-        <CheckInScanPage key="scan" onShowToday={() => setModuleTab(0)} />,
       ],
     },
     'Huấn luyện viên': {

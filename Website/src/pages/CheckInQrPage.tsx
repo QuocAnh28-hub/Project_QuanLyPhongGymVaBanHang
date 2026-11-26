@@ -15,12 +15,14 @@ export default function CheckInQrPage() {
   const [cleaning, setCleaning] = useState(false)
   const [rows, setRows] = useState<QrRecord[]>([]),
     [members, setMembers] = useState<MemberOption[]>([]),
+    [searching, setSearching] = useState(false),
     [selected, setSelected] = useState<MemberOption | null>(null),
     [issued, setIssued] = useState<IssuedQr | null>(null),
     [query, setQuery] = useState(''),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [issueError, setIssueError] = useState(''),
     [toast, setToast] = useState('')
   const notify = (message: string) => {
     setToast(message)
@@ -41,26 +43,43 @@ export default function CheckInQrPage() {
     void load()
   }, [])
   useEffect(() => {
-    if (!query.trim()) return
-    const timer = window.setTimeout(
-      () =>
-        void searchMembers(query.trim())
-          .then(setMembers)
-          .catch((e) => notify(e.message)),
-      250
-    )
-    return () => window.clearTimeout(timer)
+    const term = query.trim()
+    if (!term) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      setSearching(true)
+      void searchMembers(term)
+        .then((result) => {
+          if (active) {
+            setMembers(result)
+            setIssueError('')
+          }
+        })
+        .catch((e) => {
+          if (active) setIssueError(e instanceof Error ? e.message : 'Không thể tìm hội viên')
+        })
+        .finally(() => {
+          if (active) setSearching(false)
+        })
+    }, 250)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
   }, [query])
   const issue = async () => {
-    if (!selected) return notify('Hãy chọn hội viên')
+    if (!selected) return setIssueError('Hãy chọn hội viên')
     try {
       setBusy(true)
+      setIssueError('')
       const value = await issueQr(selected.TaiKhoanID)
       setIssued(value)
       await load()
       notify('Đã cấp QR tại quầy')
     } catch (e) {
-      notify(e instanceof Error ? e.message : 'Không thể cấp QR')
+      const msg = e instanceof Error ? e.message : 'Không thể cấp QR'
+      setIssueError(msg)
+      notify(msg)
     } finally {
       setBusy(false)
     }
@@ -75,11 +94,9 @@ export default function CheckInQrPage() {
       notify(e instanceof Error ? e.message : 'Không thể thu hồi QR')
     }
   }
-  const copy = async () => {
-    if (issued) {
-      await navigator.clipboard.writeText(issued.token)
-      notify('Đã sao chép token')
-    }
+  const copy = async (value: string, label = 'token') => {
+    await navigator.clipboard.writeText(value)
+    notify(`Đã sao chép ${label}`)
   }
   const cleanup = async () => {
     if (cleaning) return
@@ -218,12 +235,22 @@ export default function CheckInQrPage() {
               onChange={(e) => {
                 setQuery(e.target.value)
                 setSelected(null)
-                if (!e.target.value.trim()) setMembers([])
+                setIssueError('')
+                if (!e.target.value.trim()) {
+                  setMembers([])
+                  setSearching(false)
+                }
               }}
-              placeholder="Nhập tên, số điện thoại hoặc mã hội viên"
+              placeholder="Nhập tên, SĐT hoặc mã (VD: HV00008, 8)"
             />
           </label>
           <div className="qr-member-results" role="group" aria-label="Kết quả tìm hội viên">
+            {searching && <p style={{ margin: 0, fontSize: 12, color: 'var(--qa-muted)' }}>Đang tìm hội viên…</p>}
+            {!searching && query.trim() && !members.length && !issueError && (
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--qa-muted)' }}>
+                Không tìm thấy hội viên phù hợp.
+              </p>
+            )}
             {members.map((member) => (
               <button
                 className={
@@ -231,15 +258,29 @@ export default function CheckInQrPage() {
                 }
                 type="button"
                 aria-pressed={selected?.HoiVienID === member.HoiVienID}
-                onClick={() => setSelected(member)}
+                onClick={() => {
+                  setSelected(member)
+                  setIssueError('')
+                }}
                 key={member.HoiVienID}
               >
                 <span className="qr-member-initial" aria-hidden="true">{member.HoTen.charAt(0)}</span>
-                <span className="qr-member-identity"><strong>{member.HoTen}</strong><small>HV-{member.HoiVienID} · {member.SoDienThoai || 'Chưa có số điện thoại'}</small></span>
+                <span className="qr-member-identity">
+                  <strong>{member.HoTen}</strong>
+                  <small>
+                    HV{String(member.HoiVienID).padStart(5, '0')} (HV-{member.HoiVienID}) ·{' '}
+                    {member.SoDienThoai || 'Chưa có số điện thoại'}
+                  </small>
+                </span>
                 {selected?.HoiVienID === member.HoiVienID && <span className="qr-member-picked">Đã chọn</span>}
               </button>
             ))}
           </div>
+          {issueError && (
+            <p className="catalog-error" role="alert" style={{ margin: '0 0 12px' }}>
+              {issueError}
+            </p>
+          )}
           <button
             className="primary"
             disabled={!selected || busy}
@@ -253,14 +294,17 @@ export default function CheckInQrPage() {
                 ▦<i>QA</i>
               </span>
               <b>
-                QR #{issued.MaQRID} · HV-{issued.HoiVienID}
+                QR #{issued.MaQRID} · HV{String(issued.HoiVienID).padStart(5, '0')}
               </b>
               <small>
-                Hết hạn: {new Date(issued.expiresAt).toLocaleString('vi-VN')}
+                Mã ngắn: <b>{issued.shortCode}</b> · Hết hạn:{' '}
+                {new Date(issued.expiresAt).toLocaleString('vi-VN')}
               </small>
               <textarea readOnly value={issued.token} />
               <div>
-                <button onClick={copy}>Sao chép token</button>
+                <button onClick={() => void copy(issued.token, 'token')}>
+                  Sao chép token
+                </button>
                 <button
                   className="danger"
                   onClick={() => void revoke(issued.MaQRID)}

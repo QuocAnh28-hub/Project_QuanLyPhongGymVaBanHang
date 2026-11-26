@@ -209,12 +209,19 @@ app.use((err, req, res, next) => {
 let server;
 
 if (require.main === module) {
+  const CheckinModel = require('./models/checkin.model');
+  const closeStaleCheckIns = () => CheckinModel.closeStalePreviousDays(() => {});
+  closeStaleCheckIns();
+  const staleCheckInTimer = setInterval(closeStaleCheckIns, 60 * 1000);
+  staleCheckInTimer.unref();
+
   server = app.listen(PORT, HOST, () => {
     console.log(`🚀 QA-Gym API: http://${HOST}:${PORT}`);
     console.log(`🩺 Health check: http://localhost:${PORT}/health`);
   });
 
   const shutdown = (signal) => {
+    clearInterval(staleCheckInTimer);
     console.log(`\n${signal} - đang đóng backend...`);
     server.close(() => {
       db.end(() => {

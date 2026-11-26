@@ -1,34 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import FaceCheckInPanel, { type FaceSummary } from '../components/FaceCheckInPanel'
 import PersonAvatar from '../components/PersonAvatar'
-import { MetricCard, Modal } from '../components/AdminLayout'
-import { checkout, getTodayCheckIns, type CheckInRow } from '../services/checkins'
-import { resolveBackendImageUrl } from '../services/images'
+import { MetricCard } from '../components/AdminLayout'
+import {
+  checkoutOneGuest,
+  getTodayCheckIns,
+  getTodayOccupancy,
+  type CheckInRow,
+} from '../services/checkins'
 import { matchesCheckIn } from '../services/checkin-search'
+
+function localDateKey() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export default function CheckInLivePage() {
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const requestVersion = useRef(0)
-  const [checkoutError, setCheckoutError] = useState('')
+  const activeDayRef = useRef(localDateKey())
   const [notice, setNotice] = useState('')
-  const [failedAvatar, setFailedAvatar] = useState<string>()
-  const [loadedAt, setLoadedAt] = useState(Date.now())
-  const [now, setNow] = useState(Date.now())
+  const [actionError, setActionError] = useState('')
   const [rows, setRows] = useState<CheckInRow[]>([]),
     [metrics, setMetrics] = useState({ total: 0, present: 0, checkedOut: 0 }),
-    [filter, setFilter] = useState('all'),
     [loading, setLoading] = useState(true),
     [error, setError] = useState('')
+  const [faceSummary, setFaceSummary] = useState<FaceSummary>({
+    mode: 'OFF',
+    qrEnabled: true,
+    enrolledCount: 0,
+    totalActiveMembers: 0,
+  })
+
   const load = async () => {
     const version = ++requestVersion.current
+    const todayKey = localDateKey()
+    if (todayKey !== activeDayRef.current) {
+      activeDayRef.current = todayKey
+      setRows([])
+      setMetrics({ total: 0, present: 0, checkedOut: 0 })
+      setNotice('Đã sang ngày mới: số khách đang trong phòng đã được đặt lại về 0.')
+    }
     try {
-      const data = await getTodayCheckIns()
+      const [data, occupancy] = await Promise.all([
+        getTodayCheckIns(),
+        getTodayOccupancy().catch(() => null),
+      ])
       if (version !== requestVersion.current) return
       setRows(data.rows)
-      setMetrics(data.metrics)
-      setLoadedAt(Date.now())
+      setMetrics(
+        occupancy
+          ? {
+              total: occupancy.total,
+              present: occupancy.present,
+              checkedOut: occupancy.checkedOut,
+            }
+          : data.metrics
+      )
       setError('')
     } catch (e) {
       if (version !== requestVersion.current) return
@@ -37,46 +67,46 @@ export default function CheckInLivePage() {
       if (version === requestVersion.current) setLoading(false)
     }
   }
+
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- fetch initializes server state
     void load()
-    const timer = window.setInterval(() => { if (!busyRef.current) void load() }, 15000)
+    const timer = window.setInterval(() => {
+      if (!busyRef.current) void load()
+    }, 15000)
     return () => window.clearInterval(timer)
   }, [])
-  useEffect(() => {
-    if (selected === null) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [selected])
-  const current = rows.find(row => row.CheckInID === selected)
-  const avatar = resolveBackendImageUrl(current?.AnhDaiDien)
-  const seconds = Math.max(0, Number(current?.ThoiGianDaTap || 0) + (current?.TrangThai === 'CHECKED_IN' ? Math.floor((now - loadedAt) / 1000) : 0))
-  const duration = `${Math.floor(seconds / 3600)} giờ ${Math.floor(seconds % 3600 / 60)} phút ${seconds % 60} giây`
-  async function confirmCheckout() {
-    if (!current || busyRef.current || current.TrangThai !== 'CHECKED_IN' || current.ThoiGianCheckOut) return
+
+  async function decrementOneGuest() {
+    if (busyRef.current || metrics.present <= 0) return
     busyRef.current = true
     ++requestVersion.current
     setBusy(true)
-    setCheckoutError('')
+    setActionError('')
+    setNotice('')
     try {
-      const result = await checkout(current.CheckInID)
-      setRows(previous => previous.map(row => row.CheckInID === current.CheckInID ? { ...row, ...result.data } : row))
-      setMetrics(previous => ({ ...previous, present: Math.max(0, previous.present - 1), checkedOut: previous.checkedOut + 1 }))
-      setSelected(null)
-      setNotice(`${result.message}: ${current.HoTen}.`)
+      const result = await checkoutOneGuest()
+      setMetrics(result.data.metrics)
+      setNotice(
+        `${result.message} Hiện còn ${result.data.metrics.present} khách đang trong phòng.`
+      )
       await load()
     } catch (failure) {
-      setCheckoutError(failure instanceof Error ? failure.message : 'Không thể check-out')
+      setActionError(
+        failure instanceof Error ? failure.message : 'Không thể trừ số lượng khách.'
+      )
       await load()
     } finally {
       busyRef.current = false
       setBusy(false)
     }
   }
+
   const shown = useMemo(
-    () => rows.filter((row) => (filter === 'all' || row.TrangThai === filter) && matchesCheckIn(row, search)),
-    [rows, filter, search]
+    () => rows.filter((row) => matchesCheckIn(row, search)),
+    [rows, search]
   )
+
   const exportCsv = () => {
     const csv = [
       'HoiVienID,Tên,SĐT,Check-in,Check-out,Trạng thái',
@@ -97,6 +127,7 @@ export default function CheckInLivePage() {
     a.click()
     URL.revokeObjectURL(a.href)
   }
+
   return (
     <div className="admin-page checkin-page">
       <header className="page-heading">
@@ -106,15 +137,28 @@ export default function CheckInLivePage() {
           </p>
           <h1>GIÁM SÁT CHECK-IN HÔM NAY</h1>
           <span className="online-badge">
-            ● DỮ LIỆU MYSQL · TỰ LÀM MỚI 15 GIÂY
+            ● DỮ LIỆU MYSQL · TỰ ĐỘNG RESET KHI HẾT NGÀY
           </span>
         </div>
         <div className="heading-actions">
-          <button disabled={busy} onClick={() => void load()}>↻ LÀM MỚI</button>
+          <button disabled={busy} onClick={() => void load()}>
+            ↻ LÀM MỚI
+          </button>
           <button onClick={exportCsv}>⇩ XUẤT DANH SÁCH</button>
         </div>
       </header>
-      {notice && <p className="catalog-notice" role="status">{notice}</p>}
+
+      {notice && (
+        <p className="catalog-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="catalog-error" role="alert">
+          {actionError}
+        </p>
+      )}
+
       <section className="metrics-grid">
         <MetricCard
           label="TỔNG LƯỢT CHECK-IN"
@@ -122,51 +166,80 @@ export default function CheckInLivePage() {
           note="Trong ngày hôm nay"
         />
         <MetricCard
-          label="ĐANG CÓ MẶT"
+          label="ĐANG TRONG PHÒNG"
           value={String(metrics.present)}
-          note="Chưa checkout"
+          note="Tự động reset về 0 khi hết ngày"
           tone="mint"
         />
         <MetricCard
-          label="ĐÃ CHECK-OUT"
+          label="ĐÃ RỜI PHÒNG"
           value={String(metrics.checkedOut)}
-          note="Đã rời CLB"
+          note="Lượt khách đã ra trong ngày"
         />
         <MetricCard
-          label="DỮ LIỆU HARDWARE"
-          value="—"
-          note="Chưa có trong database"
+          label="PHƯƠNG THỨC CHECK-IN"
+          value={faceSummary.mode !== 'OFF' ? 'Mã QR + Camera' : 'Mã QR (Mặc định)'}
+          note={
+            faceSummary.mode !== 'OFF'
+              ? `${faceSummary.enrolledCount}/${faceSummary.totalActiveMembers} khuôn mặt · Camera đang bật`
+              : `${faceSummary.enrolledCount}/${faceSummary.totalActiveMembers} khuôn mặt · Camera đang tắt`
+          }
+          tone="mint"
         />
       </section>
+
+      <FaceCheckInPanel
+        onCheckInSuccess={() => void load()}
+        onSummaryChange={setFaceSummary}
+      />
+
       <section className="live-section">
         <div className="section-title">
-          <h2>● CHECK-IN HÔM NAY</h2>
-          <div className="chips">
-            {[
-              ['all', 'Tất cả'],
-              ['CHECKED_IN', 'Đang có mặt'],
-              ['CHECKED_OUT', 'Đã checkout'],
-            ].map(([key, label]) => (
-              <button
-                className={filter === key ? 'selected' : ''}
-                onClick={() => setFilter(key)}
-                key={key}
-              >
-                {label}
-              </button>
-            ))}
+          <div>
+            <h2>● CHECK-IN HÔM NAY</h2>
+            <small style={{ color: 'var(--qa-muted)', fontSize: 12 }}>
+              Khách đang trong phòng: <b style={{ color: 'var(--mint)' }}>{metrics.present}</b>{' '}
+              (tự động reset về 0 vào cuối ngày)
+            </small>
+          </div>
+          <div className="chips" style={{ alignItems: 'center' }}>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || metrics.present <= 0}
+              onClick={() => void decrementOneGuest()}
+              style={{
+                background: 'var(--qa-primary)',
+                color: 'var(--qa-primary-text)',
+                fontWeight: 800,
+              }}
+            >
+              {busy ? 'Đang cập nhật…' : '− 1 Khách ra'}
+            </button>
           </div>
         </div>
+
         <div className="checkin-search">
-          <label htmlFor="checkin-member-search">Tìm hội viên để check-out</label>
+          <label htmlFor="checkin-member-search">Tìm hội viên check-in hôm nay</label>
           <div className="checkin-search-controls">
-            <input id="checkin-member-search" type="search" value={search}
+            <input
+              id="checkin-member-search"
+              type="search"
+              value={search}
               placeholder="Nhập tên, số điện thoại hoặc mã hội viên (VD: HV-62)…"
-              onChange={event => setSearch(event.target.value)} />
-            {search && <button type="button" onClick={() => setSearch('')}>Xóa tìm kiếm</button>}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch('')}>
+                Xóa tìm kiếm
+              </button>
+            )}
           </div>
-          <small role="status">{shown.length} lượt phù hợp · Chọn CHECK-OUT bên cạnh đúng hội viên.</small>
+          <small role="status">
+            {shown.length} lượt phù hợp · Nhấn “− 1 Khách ra” mỗi khi có 1 khách rời phòng tập.
+          </small>
         </div>
+
         {loading && <div className="empty-state">Đang tải...</div>}
         {error && <div className="empty-state">{error}</div>}
         <div className="live-feed">
@@ -179,21 +252,19 @@ export default function CheckInLivePage() {
                   <small>
                     HV-{x.HoiVienID} · {x.SoDienThoai || 'Không có SĐT'}
                   </small>
+                  {x.PhuongThuc && (
+                    <span
+                      className={`face-method-badge ${
+                        x.PhuongThuc === 'FACE' ? 'face' : 'qr'
+                      }`}
+                    >
+                      {x.PhuongThuc === 'FACE' ? 'Khuôn mặt' : 'Mã QR'}
+                    </span>
+                  )}
                 </h3>
-                <p>
-                  Vào: {x.ThoiGianCheckIn}　•　Ra:{' '}
-                  {x.ThoiGianCheckOut || 'Chưa checkout'}
-                </p>
+                <p>Vào: {x.ThoiGianCheckIn}</p>
               </div>
-              <strong>{x.TrangThai}</strong>
-              {x.TrangThai === 'CHECKED_IN' && !x.ThoiGianCheckOut && (
-                <button type="button" disabled={busy} onClick={() => {
-                  setSelected(x.CheckInID)
-                  setNow(Date.now())
-                  setCheckoutError('')
-                  setNotice('')
-                }}>CHECK-OUT</button>
-              )}
+              <strong>CHECKED_IN</strong>
             </article>
           ))}
         </div>
@@ -201,30 +272,6 @@ export default function CheckInLivePage() {
           <div className="empty-state">Chưa có lượt check-in phù hợp.</div>
         )}
       </section>
-      {current && <Modal title="Xác nhận check-out" onClose={() => { if (!busyRef.current) setSelected(null) }}>
-        <div className="checkout-dialog">
-          <p className="checkout-intro">Kiểm tra thông tin hội viên trước khi kết thúc buổi tập.</p>
-          <div className="checkout-member">
-            {avatar && failedAvatar !== avatar
-              ? <img src={avatar} alt={current.HoTen} onError={() => setFailedAvatar(avatar)} />
-              : <span className="checkout-avatar">{current.HoTen.charAt(0)}</span>}
-            <div><h3>{current.HoTen}</h3><p>Hội viên HV-{current.HoiVienID}</p></div>
-          </div>
-          <dl className="checkout-details">
-            <div><dt>Số điện thoại</dt><dd>{current.SoDienThoai || 'Chưa cập nhật'}</dd></div>
-            <div><dt>Giờ check-in</dt><dd>{current.ThoiGianCheckIn}</dd></div>
-            <div className="checkout-duration"><dt>Thời gian tại phòng</dt><dd>{duration}</dd></div>
-          </dl>
-          {current.TrangThai === 'CHECKED_OUT' && <p>Hội viên đã check-out lúc {current.ThoiGianCheckOut}.</p>}
-          {checkoutError && <p className="catalog-error" role="alert">{checkoutError}</p>}
-          <footer>
-            <button type="button" disabled={busy} onClick={() => setSelected(null)}>Hủy</button>
-            <button type="button" className="catalog-primary" disabled={busy || current.TrangThai !== 'CHECKED_IN' || !!current.ThoiGianCheckOut} onClick={() => void confirmCheckout()}>
-              {busy ? 'Đang xử lý…' : 'Xác nhận check-out'}
-            </button>
-          </footer>
-        </div>
-      </Modal>}
     </div>
   )
 }

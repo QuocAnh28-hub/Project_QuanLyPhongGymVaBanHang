@@ -75,7 +75,8 @@ Checkin.getCrowding = (callback) => {
 const adminSelect = `SELECT ci.CheckInID,ci.HoiVienID,hv.HoTen,hv.SoDienThoai,hv.AnhDaiDien,
   GREATEST(0,TIMESTAMPDIFF(SECOND,ci.ThoiGianCheckIn,COALESCE(ci.ThoiGianCheckOut,NOW()))) ThoiGianDaTap,
   DATE_FORMAT(ci.ThoiGianCheckIn,'%Y-%m-%d %H:%i:%s') ThoiGianCheckIn,
-  DATE_FORMAT(ci.ThoiGianCheckOut,'%Y-%m-%d %H:%i:%s') ThoiGianCheckOut,ci.TrangThai
+  DATE_FORMAT(ci.ThoiGianCheckOut,'%Y-%m-%d %H:%i:%s') ThoiGianCheckOut,ci.TrangThai,
+  CASE WHEN ci.MaQRID IS NULL THEN 'FACE' ELSE 'QR' END AS PhuongThuc
   FROM checkin ci INNER JOIN hoivien hv ON hv.HoiVienID=ci.HoiVienID`;
 
 Checkin.getAdminToday = (callback) => {
@@ -92,12 +93,18 @@ Checkin.getAdminToday = (callback) => {
   });
 };
 
+function parseMemberCodeId(term) {
+  const match = String(term || '').trim().match(/^(?:hv[-_\s]*)?0*([1-9]\d*)$/i);
+  return match ? Number(match[1]) : null;
+}
+
 Checkin.getAdminHistory = (filters, callback) => {
   const where = [], params = [];
   if (filters.q) {
-    where.push('(hv.HoTen LIKE ? OR hv.SoDienThoai LIKE ? OR CAST(ci.HoiVienID AS CHAR) LIKE ?)');
+    const memberId = parseMemberCodeId(filters.q);
+    where.push('(hv.HoTen LIKE ? OR hv.SoDienThoai LIKE ? OR CAST(ci.HoiVienID AS CHAR) LIKE ? OR (? IS NOT NULL AND ci.HoiVienID = ?))');
     const term = `%${filters.q}%`;
-    params.push(term, term, term);
+    params.push(term, term, term, memberId, memberId);
   }
   if (filters.from) { where.push('ci.ThoiGianCheckIn >= ?'); params.push(`${filters.from} 00:00:00`); }
   if (filters.to) { where.push('ci.ThoiGianCheckIn < DATE_ADD(?,INTERVAL 1 DAY)'); params.push(filters.to); }
@@ -207,7 +214,7 @@ async function readEligibility(query, input, lock = false) {
   );
   const [sessions] = await query.query(
     `SELECT CheckInID FROM checkin WHERE HoiVienID = ? AND TrangThai = 'CHECKED_IN'
-      AND ThoiGianCheckOut IS NULL ORDER BY CheckInID DESC LIMIT 1${suffix}`, [input.HoiVienID],
+      AND ThoiGianCheckOut IS NULL AND DATE(ThoiGianCheckIn) = CURDATE() ORDER BY CheckInID DESC LIMIT 1${suffix}`, [input.HoiVienID],
   );
   const reasons = [];
   const add = (condition, code, message) => { if (condition) reasons.push({ code, message }); };
@@ -295,16 +302,129 @@ Checkin.scan = (input, callback) => {
 };
 
 Checkin.searchMembers = (term, callback) => {
-  const like = `%${term}%`;
+  const clean = String(term || '').trim();
+  const like = `%${clean}%`;
+  const memberId = parseMemberCodeId(clean);
   db.query(`SELECT hv.HoiVienID,hv.TaiKhoanID,hv.HoTen,hv.SoDienThoai,
     hv.TrangThai TrangThaiHoiVien,tk.TrangThai TrangThaiTaiKhoan
     FROM hoivien hv INNER JOIN taikhoan tk ON tk.TaiKhoanID=hv.TaiKhoanID
-    WHERE hv.HoTen LIKE ? OR hv.SoDienThoai LIKE ? OR CAST(hv.HoiVienID AS CHAR)=?
-    ORDER BY hv.HoTen LIMIT 20`, [like, like, term], callback);
+    WHERE hv.HoTen LIKE ? OR hv.SoDienThoai LIKE ? OR (? IS NOT NULL AND hv.HoiVienID = ?)
+    ORDER BY hv.HoTen LIMIT 20`, [like, like, memberId, memberId], callback);
 };
 
 Checkin.issueToken = (token, expires, callback) => {
   db.query("INSERT INTO maqr (MaCode,NgayTao,NgayHetHan,TrangThai) VALUES (?,NOW(),FROM_UNIXTIME(?),'ACTIVE')", [token, expires], (error, result) => callback(error, { MaQRID: result?.insertId }));
+};
+
+let occupancySchemaPromise = null;
+
+async function ensureOccupancySchema(q = db.promise()) {
+  if (occupancySchemaPromise) return occupancySchemaPromise;
+  occupancySchemaPromise = q.query(`
+    CREATE TABLE IF NOT EXISTS demkhachngay (
+      Ngay DATE PRIMARY KEY,
+      SoKhachRa INT NOT NULL DEFAULT 0,
+      UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `).catch((err) => {
+    occupancySchemaPromise = null;
+    throw err;
+  });
+  return occupancySchemaPromise;
+}
+
+Checkin.closeStalePreviousDays = (callback) => {
+  db.query(
+    `UPDATE checkin
+     SET ThoiGianCheckOut = TIMESTAMP(DATE(ThoiGianCheckIn), '23:59:59'),
+         TrangThai = 'CHECKED_OUT'
+     WHERE TrangThai = 'CHECKED_IN'
+       AND ThoiGianCheckOut IS NULL
+       AND ThoiGianCheckIn < CURDATE()`,
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, { closed: result?.affectedRows || 0 });
+    },
+  );
+};
+
+Checkin.getTodayOccupancy = (callback) => {
+  (async () => {
+    const q = db.promise();
+    await ensureOccupancySchema(q);
+    const [[counts]] = await q.query(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN TrangThai = 'CHECKED_IN' AND ThoiGianCheckOut IS NULL THEN 1 ELSE 0 END) AS activeToday,
+         SUM(CASE WHEN TrangThai = 'CHECKED_OUT' THEN 1 ELSE 0 END) AS rowCheckedOut
+       FROM checkin
+       WHERE DATE(ThoiGianCheckIn) = CURDATE()`,
+    );
+    const [[exitRow]] = await q.query(
+      'SELECT SoKhachRa FROM demkhachngay WHERE Ngay = CURDATE() LIMIT 1',
+    );
+    const total = Number(counts?.total || 0);
+    const activeToday = Number(counts?.activeToday || 0);
+    const rowCheckedOut = Number(counts?.rowCheckedOut || 0);
+    const exitsToday = Math.min(activeToday, Number(exitRow?.SoKhachRa || 0));
+    return {
+      total,
+      present: Math.max(0, activeToday - exitsToday),
+      checkedOut: rowCheckedOut + exitsToday,
+      exitsToday,
+    };
+  })().then((result) => callback(null, result), callback);
+};
+
+Checkin.checkoutOneToday = (callback) => {
+  db.getConnection(async (connErr, connection) => {
+    if (connErr) return callback(connErr);
+    const q = connection.promise();
+    try {
+      await ensureOccupancySchema(q);
+      await q.beginTransaction();
+      const [[counts]] = await q.query(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN TrangThai = 'CHECKED_IN' AND ThoiGianCheckOut IS NULL THEN 1 ELSE 0 END) AS activeToday,
+           SUM(CASE WHEN TrangThai = 'CHECKED_OUT' THEN 1 ELSE 0 END) AS rowCheckedOut
+         FROM checkin
+         WHERE DATE(ThoiGianCheckIn) = CURDATE()
+         FOR UPDATE`,
+      );
+      const [exitRows] = await q.query(
+        'SELECT SoKhachRa FROM demkhachngay WHERE Ngay = CURDATE() LIMIT 1 FOR UPDATE',
+      );
+      const total = Number(counts?.total || 0);
+      const activeToday = Number(counts?.activeToday || 0);
+      const rowCheckedOut = Number(counts?.rowCheckedOut || 0);
+      const currentExits = Number(exitRows[0]?.SoKhachRa || 0);
+      if (activeToday - currentExits <= 0) {
+        await q.rollback();
+        return callback(appError(409, 'NO_ACTIVE_GUEST', 'Hiện không còn khách nào đang ở trong phòng.'));
+      }
+      await q.query(
+        `INSERT INTO demkhachngay (Ngay, SoKhachRa)
+         VALUES (CURDATE(), 1)
+         ON DUPLICATE KEY UPDATE SoKhachRa = SoKhachRa + 1`,
+      );
+      const exitsToday = Math.min(activeToday, currentExits + 1);
+      await q.commit();
+      callback(null, {
+        metrics: {
+          total,
+          present: Math.max(0, activeToday - exitsToday),
+          checkedOut: rowCheckedOut + exitsToday,
+          exitsToday,
+        },
+      });
+    } catch (err) {
+      await q.rollback().catch(() => {});
+      callback(err);
+    } finally {
+      connection.release();
+    }
+  });
 };
 
 Checkin.checkout = (CheckInID, callback) => {
