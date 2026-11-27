@@ -10,6 +10,7 @@ import {
   type MemberOption,
   type QrRecord,
 } from '../services/checkins'
+import { formatDate, memberCode, statusLabel } from '../services/members'
 
 export default function CheckInQrPage() {
   const [cleaning, setCleaning] = useState(false)
@@ -197,15 +198,15 @@ export default function CheckInQrPage() {
                     </td>
                     <td>
                       {x.HoTen || '—'}
-                      {x.HoiVienID && <small>HV-{x.HoiVienID}</small>}
+                      {x.HoiVienID && <small>{memberCode(x.HoiVienID)}</small>}
                     </td>
-                    <td>{x.NgayTao}</td>
-                    <td>{x.NgayHetHan || '—'}</td>
+                    <td>{formatDate(x.NgayTao, true)}</td>
+                    <td>{formatDate(x.NgayHetHan || null, true)}</td>
                     <td>
                       <span
                         className={`status ${x.TrangThai === 'ACTIVE' ? 'ok' : 'bad'}`}
                       >
-                        {x.TrangThai}
+                        {statusLabel(x.TrangThai)}
                       </span>
                     </td>
                     <td>

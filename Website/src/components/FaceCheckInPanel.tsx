@@ -5,7 +5,7 @@ import {
   previewCheckIn as previewQrCheckInApi,
   type CheckInPreview,
 } from '../services/checkins'
-import { formatDate } from '../services/members'
+import { formatDate, statusLabel } from '../services/members'
 import {
   confirmFaceCheckIn,
   enrollMemberFace,
@@ -1262,11 +1262,11 @@ export default function FaceCheckInPanel({
                   </div>
                   <div>
                     <dt>Thanh toán</dt>
-                    <dd>{qrPreview.TrangThaiThanhToan}</dd>
+                    <dd>{statusLabel(qrPreview.TrangThaiThanhToan)}</dd>
                   </div>
                   <div>
                     <dt>Trạng thái gói</dt>
-                    <dd>{qrPreview.TrangThaiDangKy}</dd>
+                    <dd>{statusLabel(qrPreview.TrangThaiDangKy)}</dd>
                   </div>
                 </dl>
                 <div style={{ display: 'flex', gap: 8 }}>

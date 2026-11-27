@@ -9,6 +9,7 @@ import {
   type CheckInRow,
 } from '../services/checkins'
 import { matchesCheckIn } from '../services/checkin-search'
+import { formatDate, memberCode, statusLabel } from '../services/members'
 
 function localDateKey() {
   const d = new Date()
@@ -250,7 +251,7 @@ export default function CheckInLivePage() {
                 <h3>
                   {x.HoTen}{' '}
                   <small>
-                    HV-{x.HoiVienID} · {x.SoDienThoai || 'Không có SĐT'}
+                    {memberCode(x.HoiVienID)} · {x.SoDienThoai || 'Không có SĐT'}
                   </small>
                   {x.PhuongThuc && (
                     <span
@@ -262,9 +263,9 @@ export default function CheckInLivePage() {
                     </span>
                   )}
                 </h3>
-                <p>Vào: {x.ThoiGianCheckIn}</p>
+                <p>Vào: {formatDate(x.ThoiGianCheckIn, true)}</p>
               </div>
-              <strong>CHECKED_IN</strong>
+              <strong>{statusLabel(x.TrangThai)}</strong>
             </article>
           ))}
         </div>

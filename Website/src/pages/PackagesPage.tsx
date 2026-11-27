@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { MetricCard, Modal } from '../components/AdminLayout'
+import { Pagination } from '../components/MemberUi'
 import { money } from '../data/admin-utils'
 import {
   deletePackage,
@@ -45,7 +46,7 @@ export default function PackagesPage() {
   const [duration, setDuration] = useState('all')
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(6)
+  const pageSize = 6
   const [editing, setEditing] = useState<GymPackage | null>(null)
   const [toast, setToast] = useState('')
   const notify = (message: string) => {
@@ -70,9 +71,10 @@ export default function PackagesPage() {
     [packages, category, search, duration, status]
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pages)
   const shown = filtered.slice(
-    (Math.min(page, pages) - 1) * pageSize,
-    Math.min(page, pages) * pageSize
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
   )
   const durationOptions = [...new Set(packages.flatMap((p) => p.durations.filter((d) => d.active).map((d) => d.months)))].sort((a, b) => a - b)
   const load = async () => {
@@ -215,37 +217,12 @@ export default function PackagesPage() {
         <div className="empty-state">Không tìm thấy gói tập phù hợp.</div>
       )}
       <BenefitMatrix />
-      <div className="pagination">
-        <span>
-          Hiển thị{' '}
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(+e.target.value)
-              setPage(1)
-            }}
-          >
-            <option>6</option>
-            <option>12</option>
-            <option>24</option>
-          </select>{' '}
-          trên tổng số {filtered.length} gói tập
-        </span>
-        <div>
-          <button onClick={() => setPage(Math.max(1, page - 1))}>‹</button>
-          {[1, 2, 3].map((p) => (
-            <button
-              disabled={p > pages}
-              className={page === p ? 'current' : ''}
-              onClick={() => setPage(p)}
-              key={p}
-            >
-              {p}
-            </button>
-          ))}
-          <button onClick={() => setPage(Math.min(pages, page + 1))}>›</button>
-        </div>
-      </div>
+      <Pagination
+        page={currentPage}
+        total={filtered.length}
+        size={pageSize}
+        onChange={setPage}
+      />
       {editing && (
         <PackageForm
           value={editing}

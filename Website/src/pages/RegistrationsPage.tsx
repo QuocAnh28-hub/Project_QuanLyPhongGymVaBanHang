@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MemberDetail from './MemberDetail'
 import ActivityHistory from './ActivityHistory'
-import { getApi, useMemberData, type Member } from '../services/members'
+import { getApi, paymentMethodLabel, statusLabel, useMemberData, type Member } from '../services/members'
 import { MetricCard } from '../components/AdminLayout'
+import { Pagination } from '../components/MemberUi'
 import { money } from '../data/admin-utils'
 import {
   confirmPayment,
@@ -77,7 +78,10 @@ export default function RegistrationsPage() {
       ),
     [contracts, filter, search, branch, payment]
   )
-  const pageRows = filtered.slice((page - 1) * 5, page * 5),
+  const pageSize = 5
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     detail = pageRows.find((c) => c.id === selected) || pageRows[0]
   const toggleAll = () =>
     setIds(
@@ -159,7 +163,7 @@ export default function RegistrationsPage() {
               }}
               key={s}
             >
-              {s}{' '}
+              {s === 'Tất cả đơn' || s === 'SẮP HẾT HẠN' ? s : statusLabel(s)}{' '}
               <small>
                 {s === 'Tất cả đơn'
                   ? contracts.length
@@ -289,7 +293,7 @@ export default function RegistrationsPage() {
                     <td>
                       {c.paymentId ? (
                         <>
-                          {c.paymentMethod} · {c.paymentStatus}
+                          {paymentMethodLabel(c.paymentMethod)} · {statusLabel(c.paymentStatus)}
                         </>
                       ) : (
                         'Chưa có yêu cầu thanh toán'
@@ -297,7 +301,7 @@ export default function RegistrationsPage() {
                     </td>
                     <td>
                       <span className={`status ${statusClass(c.status)}`}>
-                        ● {c.status}
+                        ● {statusLabel(c.status)}
                       </span>
                     </td>
                     <td>
@@ -307,32 +311,12 @@ export default function RegistrationsPage() {
                 ))}
               </tbody>
             </table>
-            <div className="pagination table-page">
-              <span>
-                Hiển thị {(page - 1) * 5 + 1} -{' '}
-                {Math.min(page * 5, filtered.length)} trên tổng số{' '}
-                <b>{filtered.length}</b> hợp đồng đăng ký
-              </span>
-              <div>
-                <button onClick={() => setPage(Math.max(1, page - 1))}>
-                  ‹
-                </button>
-                {[1, 2, 3].map((p) => (
-                  <button
-                    className={page === p ? 'current' : ''}
-                    onClick={() => setPage(p)}
-                    key={p}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <span>…</span>
-                <button onClick={() => setPage(5)}>88</button>
-                <button onClick={() => setPage(Math.min(5, page + 1))}>
-                  ›
-                </button>
-              </div>
-            </div>
+            <Pagination
+              page={currentPage}
+              total={filtered.length}
+              size={pageSize}
+              onChange={setPage}
+            />
           </div>
         </section>
         {detail && (
@@ -436,7 +420,7 @@ function ContractDetail({
         <span>
           {c.paymentId ? (
             <>
-              {c.paymentMethod} · {c.paymentStatus}
+              {paymentMethodLabel(c.paymentMethod)} · {statusLabel(c.paymentStatus)}
             </>
           ) : (
             'Chưa có yêu cầu thanh toán'
@@ -539,7 +523,7 @@ function ContractDetail({
         </button>
       ) : (
         <button className="approve" disabled>
-          THANH TOÁN {c.paymentStatus}
+          THANH TOÁN: {statusLabel(c.paymentStatus).toUpperCase()}
         </button>
       )}
       <div className="detail-actions">

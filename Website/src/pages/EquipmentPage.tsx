@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, MetricCard } from '../components/AdminLayout'
+import { Pagination } from '../components/MemberUi'
 import ImageInput from '../components/ImageInput'
 import { searchText } from '../services/catalog'
 import { resolveBackendImageUrl } from '../services/images'
@@ -86,7 +87,7 @@ export default function EquipmentPage() {
     {loading ? <p role="status">Đang tải máy tập…</p> : <div className="equipment-table-wrap"><table className="equipment-table"><thead><tr><th>Máy tập</th><th>Nhóm / Nhóm cơ</th><th>Giới thiệu</th><th>Số lượng / Vị trí</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
       {rows.map(row => <tr key={row.MayTapID}><td><div className="equipment-identity">{row.HinhAnh ? <img src={resolveBackendImageUrl(row.HinhAnh)} alt={row.TenMay} /> : <span aria-hidden="true">◇</span>}<div><b>{row.TenMay}</b><small>{row.MaMay}</small></div></div></td><td><b>{equipmentGroups[row.NhomMay]}</b><small>{row.NhomCo || 'Chưa cập nhật'}</small></td><td><p className="equipment-description" title={row.MoTa}>{row.MoTa}</p></td><td><b>{row.SoLuong} máy</b><small>{row.ViTri || 'Chưa cập nhật'}</small></td><td><span className={`equipment-status ${row.TrangThai.toLowerCase()}`}>{equipmentStatuses[row.TrangThai]}</span></td><td><div className="equipment-row-actions"><button disabled={saving} onClick={() => open(row)}>Sửa</button><button className="equipment-delete" disabled={saving} onClick={() => void remove(row)}>Xóa</button></div></td></tr>)}
     </tbody></table>{!rows.length && <p className="equipment-empty">Không có máy tập phù hợp.</p>}
-      <div className="equipment-pagination"><span>{filtered.length} loại máy · Trang {currentPage}/{pages}</span><div><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹ Trước</button><button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Sau ›</button></div></div>
+      <Pagination page={currentPage} total={filtered.length} size={10} onChange={setPage} />
     </div>}
     {editor && <Modal title={editor.row ? 'Chỉnh sửa máy tập' : 'Thêm máy tập'} onClose={() => { if (!saving && !uploading) setEditor(null) }}>
       <form className="equipment-form" onSubmit={event => void save(event)}><fieldset disabled={saving}>

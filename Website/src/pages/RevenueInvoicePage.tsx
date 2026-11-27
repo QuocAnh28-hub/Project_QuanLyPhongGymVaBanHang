@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PageTop } from '../components/CommerceUi'
+import { Pagination } from '../components/MemberUi'
 import { money } from '../data/admin-utils'
 import { confirmPackagePayment, confirmShopPayment, getPayments, type Payment } from '../services/admin-finance'
+
+const PAGE_SIZE = 10
 
 const statuses = ['', 'PENDING', 'SUCCESS', 'FAILED', 'CANCELLED'],
   methods = ['', 'TIEN_MAT', 'CHUYEN_KHOAN', 'THE']
@@ -50,6 +53,7 @@ export default function RevenueInvoicePage() {
     [method, setMethod] = useState(''),
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
+    [page, setPage] = useState(1),
     [error, setError] = useState('')
   const canConfirm = selected?.TrangThai === 'PENDING' && (
     (selected.Loai === 'SHOP' && !!selected.DonHangID) ||
@@ -76,6 +80,12 @@ export default function RevenueInvoicePage() {
             .includes(search.toLowerCase())
       ),
     [items, status, method, from, to, search]
+  )
+  const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paginatedRows = useMemo(
+    () => shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [shown, currentPage]
   )
   return (
     <div className="admin-page commerce-page finance-admin-page">
@@ -115,19 +125,34 @@ export default function RevenueInvoicePage() {
           <input
             placeholder="Mã giao dịch, hóa đơn, hội viên, nội dung"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
           />
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value)
+              setPage(1)
+            }}
+          >
             {statuses.map((x) => (
               <option key={x} value={x}>
-                {x || 'Tất cả trạng thái'}
+                {x ? statusLabels[x] || x : 'Tất cả trạng thái'}
               </option>
             ))}
           </select>
-          <select value={method} onChange={(e) => setMethod(e.target.value)}>
+          <select
+            value={method}
+            onChange={(e) => {
+              setMethod(e.target.value)
+              setPage(1)
+            }}
+          >
             {methods.map((x) => (
               <option key={x} value={x}>
-                {x || 'Tất cả phương thức'}
+                {x ? methodLabels[x] || x : 'Tất cả phương thức'}
               </option>
             ))}
           </select>
@@ -136,7 +161,10 @@ export default function RevenueInvoicePage() {
             <input
               type="date"
               value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => {
+                setFrom(e.target.value)
+                setPage(1)
+              }}
             />
           </label>
           <label>
@@ -144,7 +172,10 @@ export default function RevenueInvoicePage() {
             <input
               type="date"
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setPage(1)
+              }}
             />
           </label>
         </div>
@@ -175,7 +206,7 @@ export default function RevenueInvoicePage() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((x) => (
+                {paginatedRows.map((x) => (
                   <tr
                     key={x.ThanhToanID}
                     className={
@@ -229,6 +260,12 @@ export default function RevenueInvoicePage() {
               <p className="empty">Không có giao dịch phù hợp.</p>
             )}
           </div>
+          <Pagination
+            page={currentPage}
+            total={shown.length}
+            size={PAGE_SIZE}
+            onChange={setPage}
+          />
         </section>
         <aside className="commerce-card commerce-detail payment-detail">
           <header className="panel-heading">

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { MetricCard } from '../components/AdminLayout'
+import { Pagination } from '../components/MemberUi'
 import { getCheckInHistory, type CheckInRow } from '../services/checkins'
+import { formatDate, memberCode, statusLabel } from '../services/members'
 
 const ymd = (date: Date) =>
   [
@@ -32,8 +34,7 @@ export default function CheckInHistoryPage() {
     [page, setPage] = useState(1),
     [loading, setLoading] = useState(true),
     [error, setError] = useState('')
-  const pageSize = 8,
-    pages = Math.max(1, Math.ceil(total / pageSize))
+  const pageSize = 8
   useEffect(() => {
     const timer = window.setTimeout(async () => {
       try {
@@ -165,8 +166,8 @@ export default function CheckInHistoryPage() {
             }}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="CHECKED_IN">CHECKED_IN</option>
-            <option value="CHECKED_OUT">CHECKED_OUT</option>
+            <option value="CHECKED_IN">Đang tập</option>
+            <option value="CHECKED_OUT">Đã ra về</option>
           </select>
           {range === 'custom' && (
             <>
@@ -214,18 +215,18 @@ export default function CheckInHistoryPage() {
                   <td>
                     <b>#{x.CheckInID}</b>
                   </td>
-                  <td>{x.ThoiGianCheckIn}</td>
+                  <td>{formatDate(x.ThoiGianCheckIn, true)}</td>
                   <td>
                     <b>{x.HoTen}</b>
-                    <small>HV-{x.HoiVienID}</small>
+                    <small>{memberCode(x.HoiVienID)}</small>
                   </td>
                   <td>{x.SoDienThoai || '—'}</td>
-                  <td>{x.ThoiGianCheckOut || 'Chưa checkout'}</td>
+                  <td>{x.ThoiGianCheckOut ? formatDate(x.ThoiGianCheckOut, true) : 'Chưa checkout'}</td>
                   <td>
                     <span
                       className={`status ${x.TrangThai === 'CHECKED_IN' ? 'ok' : 'neutral'}`}
                     >
-                      {x.TrangThai}
+                      {statusLabel(x.TrangThai)}
                     </span>
                   </td>
                 </tr>
@@ -236,21 +237,8 @@ export default function CheckInHistoryPage() {
         {!loading && !error && !rows.length && (
           <div className="empty-state">Không có dữ liệu phù hợp.</div>
         )}
+        <Pagination page={page} total={total} size={pageSize} onChange={setPage} />
       </section>
-      <div className="pagination">
-        <span>
-          Trang {page}/{pages} · tổng <b>{total}</b> bản ghi
-        </span>
-        <div>
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            ‹
-          </button>
-          <button className="current">{page}</button>
-          <button disabled={page === pages} onClick={() => setPage(page + 1)}>
-            ›
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

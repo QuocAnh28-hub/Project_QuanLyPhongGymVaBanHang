@@ -58,9 +58,9 @@ export const getRegistrations = async (): Promise<Contract[]> =>
   (await request<ApiRegistration[]>('/api/dangkygoitap/admin')).map((r) => ({
     id: r.DangKyID,
     code: `#QA-CTR-${r.DangKyID}`,
-    time: r.NgayDangKy,
+    time: formatDate(r.NgayDangKy, true),
     member: r.HoTen,
-    memberId: `HV-${r.HoiVienID}`,
+    memberId: memberCode(r.HoiVienID),
     memberNumericId: Number(r.HoiVienID),
     phone: r.SoDienThoai || '',
     age: 0,
@@ -76,7 +76,7 @@ export const getRegistrations = async (): Promise<Contract[]> =>
     paymentStatus: r.TrangThaiThanhToan,
     paymentAmount: Number(r.SoTien ?? r.GiaThanhToan),
     status: r.TrangThaiDangKy as ContractStatus,
-    term: `${r.NgayBatDau} → ${r.NgayKetThuc}`,
+    term: `${formatDate(r.NgayBatDau)} → ${formatDate(r.NgayKetThuc)}`,
     transaction: r.ThanhToanID ? `PAY-${r.ThanhToanID}` : 'Chưa thanh toán',
     daysLeft: Number(r.SoNgayConLai),
   }))
@@ -93,3 +93,4 @@ export const cancelPayment = (paymentId: number) =>
     method: 'POST',
   })
 import { adminFetch } from './auth'
+import { formatDate, memberCode } from './members'

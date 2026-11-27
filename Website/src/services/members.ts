@@ -54,26 +54,34 @@ export const statusLabel = (value: string) =>
     INACTIVE: 'Ngừng hoạt động',
     BLOCKED: 'Đã khóa',
     PENDING: 'Chờ xử lý',
+    CONFIRMED: 'Đã xác nhận',
+    PROCESSING: 'Đang xử lý',
     CANCELLED: 'Đã hủy',
     EXPIRED: 'Hết hạn',
     SUCCESS: 'Thành công',
+    FAILED: 'Thất bại',
     COMPLETED: 'Hoàn thành',
     CHECKED_IN: 'Đang tập',
     CHECKED_OUT: 'Đã ra về',
   })[value] ||
   value ||
   'Chưa cập nhật'
+export const paymentMethodLabel = (value?: string | null) =>
+  (value && ({ TIEN_MAT: 'Tiền mặt', CHUYEN_KHOAN: 'Chuyển khoản', THE: 'Thẻ' } as Record<string, string>)[value]) ||
+  value ||
+  'Chưa cập nhật'
 export function formatDate(value: string | null | undefined, time = false) {
   if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : time
-      ? date.toLocaleString('vi-VN')
-      : date.toLocaleDateString('vi-VN')
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value) ? value.replace(' ', 'T') : value
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return '—'
+  const d = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  if (!time) return d
+  const t = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return `${t} ${d}`
 }
 export const money = (value: number) =>
-  Number(value).toLocaleString('vi-VN', { style: 'currency', currency: 'VND' })
+  new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + ' đ'
 export const memberCode = (id: number) => `HV${String(id).padStart(5, '0')}`
 export async function getApi<T>(path: string, signal: AbortSignal): Promise<T> {
   const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')

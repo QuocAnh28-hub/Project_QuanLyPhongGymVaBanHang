@@ -34,20 +34,29 @@ export function Pagination({
   onChange: (page: number) => void
 }) {
   const pages = Math.max(1, Math.ceil(total / size))
+  const current = Math.min(Math.max(1, page), pages)
   return (
     <footer className="member-pagination">
       <span>
-        {total ? (page - 1) * size + 1 : 0}–{Math.min(page * size, total)} /{' '}
+        {total ? (current - 1) * size + 1 : 0}–{Math.min(current * size, total)} /{' '}
         {total} kết quả
       </span>
       <div>
-        <button disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        <button
+          type="button"
+          disabled={current <= 1}
+          onClick={() => onChange(current - 1)}
+        >
           ← Trước
         </button>
         <span>
-          Trang {page} / {pages}
+          Trang {current} / {pages}
         </span>
-        <button disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        <button
+          type="button"
+          disabled={current >= pages}
+          onClick={() => onChange(current + 1)}
+        >
           Sau →
         </button>
       </div>

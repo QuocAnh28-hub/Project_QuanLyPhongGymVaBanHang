@@ -97,6 +97,13 @@ function screen() {
           },
         };
       }
+      if (name === '../services/members') {
+        return {
+          formatDate: (v) => String(v || '—'),
+          memberCode: (id) => `HV${String(id).padStart(5, '0')}`,
+          statusLabel: (v) => (v === 'CHECKED_IN' ? 'Đang tập' : String(v || '')),
+        };
+      }
       throw new Error(name);
     },
   };
