@@ -137,13 +137,14 @@
 .catalog-page select,
 .catalog-page textarea {
   min-width: 0;
+  min-height: 44px;
   border: 1px solid var(--qa-border);
   border-radius: 8px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   color: var(--qa-text);
   background: var(--qa-surface-lowest);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color-scheme: dark;
 }
 .catalog-page input::placeholder {
@@ -154,6 +155,13 @@
 }
 .catalog-filters select {
   flex: 0 1 220px;
+}
+.catalog-filters > button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .catalog-table-card {
   border: 1px solid var(--qa-border);
@@ -408,18 +416,18 @@
 .checkin-search label { font-size: 13px; font-weight: 600; color: var(--qa-text); }
 .checkin-search-controls { display: flex; gap: 10px; }
 .checkin-search input {
-  flex: 1; min-width: 0; width: 100%; min-height: 46px; box-sizing: border-box;
-  padding: 12px 16px; border: 1px solid var(--qa-border); border-radius: 10px;
-  background: var(--qa-surface); color: var(--qa-text); font: inherit; font-size: 14px;
+  flex: 1; min-width: 0; width: 100%; min-height: 44px; box-sizing: border-box;
+  padding: 10px 14px; border: 1px solid var(--qa-border); border-radius: 8px;
+  background: var(--qa-surface-lowest); color: var(--qa-text); font: inherit; font-size: 13px;
 }
 .checkin-search input:focus-visible { outline: 2px solid var(--qa-primary); outline-offset: 2px; }
 .checkin-search small { color: var(--qa-muted); font-size: 12px; }
 .checkin-search-controls button {
   flex-shrink: 0;
-  min-height: 46px;
+  min-height: 44px;
   padding: 10px 16px;
   border: 1px solid var(--qa-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--qa-surface-high);
   color: var(--qa-text);
   font: inherit;
@@ -3570,44 +3578,76 @@ select {
   color: #ffaaa0;
 }
 .member-filters {
-  margin: 16px 0;
-  padding: 11px;
-  border-radius: 8px;
-  background: #1d2226;
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--qa-border);
+  border-radius: 12px;
+  background: var(--qa-surface-low);
 }
 .filter-row {
-  display: grid;
-  grid-template-columns:
-    minmax(180px, 1.25fr) repeat(4, minmax(110px, 1fr))
-    30px;
-  gap: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 .member-search {
+  flex: 1 1 280px;
+  min-width: 0;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 11px;
-  border-radius: 6px;
-  background: #2a3033;
-  color: #bdff00;
-  font-size: 16px;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: 8px;
+  background: var(--qa-surface-lowest);
+  color: var(--qa-primary);
+  font-size: 15px;
 }
 .member-search input {
   width: 100%;
-  height: 31px;
+  height: 42px;
   border: 0;
   outline: 0;
   background: transparent;
-  color: #e8efea;
-  font-size: 11px;
-  font-weight: 700;
+  color: var(--qa-text);
+  font-size: 13px;
+  font-weight: 400;
 }
 .member-search input::placeholder {
-  color: #c1c9c4;
+  color: #8f9f96;
+}
+.filter-row > select,
+.filter-row > label:not(.member-search) {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--qa-border);
+  border-radius: 8px;
+  background: var(--qa-surface-lowest);
+  color: var(--qa-text);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color-scheme: dark;
+}
+.filter-row > label:not(.member-search) input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--qa-text);
+  font-size: 13px;
+  color-scheme: dark;
 }
 .member-filters button {
-  text-align: left;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--qa-border);
+  border-radius: 8px;
+  background: var(--qa-surface-high);
+  color: var(--qa-text);
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .member-filters .filter-icon {
@@ -7129,10 +7169,11 @@ select {
   }
 
   .filter-panel {
-    padding: 17px;
+    padding: 16px;
+    border: 1px solid var(--qa-border);
     border-radius: 12px;
-    background: var(--low);
-    margin-bottom: 24px;
+    background: var(--qa-surface-low);
+    margin-bottom: 20px;
   }
 
   .chips {
@@ -7171,40 +7212,72 @@ select {
   }
 
   .filter-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, .8fr) auto;
-    gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
     margin-top: 14px;
   }
 
   .filter-row label {
+    flex: 1 1 260px;
     min-width: 0;
+    min-height: 44px;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 13px;
+    padding: 0 12px;
+    border: 1px solid var(--qa-border);
     border-radius: 8px;
-    background: var(--surface);
-    color: var(--outline);
+    background: var(--qa-surface-lowest);
+    color: var(--qa-muted);
+    font-size: 13px;
   }
 
   .filter-row input {
     width: 100%;
     min-width: 0;
-    min-height: 44px;
+    min-height: 42px;
     border: 0;
+    outline: 0;
     background: transparent;
+    color: var(--qa-text);
+    font-size: 13px;
+  }
+
+  .filter-row > input[type='date'] {
+    flex: 0 1 170px;
+    width: auto;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--qa-border);
+    border-radius: 8px;
+    background: var(--qa-surface-lowest);
+    color: var(--qa-text);
+    color-scheme: dark;
   }
 
   .filter-row select,
   .filter-row button {
+    flex: 0 1 210px;
     min-width: 0;
     min-height: 44px;
-    padding: 11px;
-    border: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--qa-border);
     border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
+    background: var(--qa-surface-lowest);
+    color: var(--qa-text);
+    font-size: 13px;
+    color-scheme: dark;
+  }
+
+  .filter-row button {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    background: var(--qa-surface-high);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
   }
 
   /* Packages: one scoped source for cards, prices and actions. */
@@ -8717,8 +8790,9 @@ select {
   }
 
   .history-filters {
-    padding: 17px;
-    margin-bottom: 24px;
+    padding: 16px;
+    border: 1px solid var(--qa-border);
+    margin-bottom: 20px;
   }
 
   .history-filters .chips > span {
@@ -10582,36 +10656,43 @@ select {
 
   .commerce-fields {
     display: flex;
-    gap: 8px;
+    gap: 12px;
     flex-wrap: wrap;
+    align-items: center;
   }
 
   .commerce-fields > input,
   .commerce-fields select,
   .commerce-fields > button,
   .commerce-fields label {
-    min-height: 38px;
-    padding: 9px 12px;
-    border: 1px solid var(--high);
-    border-radius: 7px;
-    background: var(--surface);
-    font: 500 11px var(--font-body);
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--qa-border);
+    border-radius: 8px;
+    background: var(--qa-surface-lowest);
+    color: var(--qa-text);
+    font: 400 13px var(--font-body);
+    color-scheme: dark;
   }
 
   .commerce-fields > input:first-child {
-    flex: 1;
+    flex: 1 1 260px;
     min-width: 220px;
   }
 
   .commerce-fields label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    color: var(--qa-muted);
   }
 
   .commerce-fields label input {
     border: 0;
     background: transparent;
+    color: var(--qa-text);
+    font-size: 13px;
+    color-scheme: dark;
   }
 
   .commerce-card {
@@ -11071,40 +11152,42 @@ input[type='range'] {
 }
 
 .finance-filters {
-  padding: 13px;
-  border: 1px solid rgba(142, 147, 121, 0.14);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  padding: 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--qa-border);
+  border-radius: 12px;
+  background: var(--qa-surface-low);
 }
 
 .finance-admin-page .commerce-fields {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
-  align-items: stretch;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
 }
 
 .finance-admin-page .commerce-fields > input,
 .finance-admin-page .commerce-fields select,
 .finance-admin-page .commerce-fields label {
-  min-height: 42px;
-  border-color: rgba(142, 147, 121, 0.22);
-  background: var(--surface);
-  color: var(--text);
+  min-height: 44px;
+  border: 1px solid var(--qa-border);
+  border-radius: 8px;
+  background: var(--qa-surface-lowest);
+  color: var(--qa-text);
+  font-size: 13px;
+  color-scheme: dark;
 }
 
 .finance-admin-page .commerce-fields > input {
-  flex: 1;
+  flex: 1 1 260px;
   min-width: 240px;
-  padding: 9px 12px;
-  border-style: solid;
-  border-width: 1px;
-  border-radius: 7px;
+  padding: 10px 12px;
 }
 
 .finance-admin-page .commerce-fields label {
-  color: var(--outline);
-  font-weight: 700;
+  color: var(--qa-muted);
+  font-weight: 500;
 }
 
 .finance-admin-page .commerce-fields input:focus,
@@ -11420,11 +11503,11 @@ input[type='range'] {
 
 /* Promotion tables render outside module-content, so controls are scoped here. */
 .promotion-capabilities { margin: 0 0 18px; padding: 12px 16px; border: 1px solid var(--qa-border); border-radius: 10px; color: var(--qa-muted); background: var(--qa-surface); font-size: 12px; line-height: 1.7; }
-.promotion-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-.promotion-filters input,.promotion-filters select,.promotion-filters button { min-height: 42px; padding: 10px 12px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-surface-high); color: var(--qa-text); font: inherit; font-size: 12px; }
-.promotion-filters input { flex: 1; min-width: 200px; }
+.promotion-filters { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; margin-bottom: 18px; border: 1px solid var(--qa-border); border-radius: 12px; background: var(--qa-surface); }
+.promotion-filters input,.promotion-filters select,.promotion-filters button { min-height: 44px; padding: 10px 12px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-surface-lowest); color: var(--qa-text); font: inherit; font-size: 13px; color-scheme: dark; }
+.promotion-filters input { flex: 1 1 240px; min-width: 200px; }
 .promotion-filters > * { box-sizing: border-box; max-width: 100%; }
-.promotion-filters button { flex-shrink: 0; cursor: pointer; white-space: nowrap; }
+.promotion-filters button { flex-shrink: 0; padding: 10px 16px; background: var(--qa-surface-high); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .promotion-condition { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .promotion-state-active { color: var(--mint); background: rgba(78,222,163,.1); }
 .promotion-state-upcoming { color: #b9d3ee; background: rgba(100,160,220,.12); }
@@ -12622,19 +12705,19 @@ input[type='range'] {
   min-width: 0;
   height: 44px;
   padding: 0 14px;
-  border: 1px solid #3b474d;
-  background: #151c20;
+  border: 1px solid var(--qa-border);
+  background: var(--qa-surface-lowest);
   border-radius: 8px;
-  color: #b9ef6a;
+  color: var(--qa-primary);
 }
 .member-list-page .member-search input {
   height: 100%;
-  color: #e5ece8;
-  font-size: 14px;
+  color: var(--qa-text);
+  font-size: 13px;
   font-weight: 400;
 }
 .member-list-page .member-search input::placeholder {
-  color: #91a09f;
+  color: #8f9f96;
   font-size: 13px;
   font-weight: 400;
 }
@@ -12642,18 +12725,19 @@ input[type='range'] {
   flex: 0 1 220px;
   height: 44px;
   padding: 0 14px;
-  font-size: 14px;
-  background: #151c20;
+  font-size: 13px;
+  background: var(--qa-surface-lowest);
+  border: 1px solid var(--qa-border);
 }
 .member-list-page .filter-row > button {
   flex: 0 0 auto;
   height: 44px;
-  padding: 0 18px;
-  border: 1px solid #3b474d;
-  background: transparent;
-  color: #c5d0cc;
+  padding: 0 16px;
+  border: 1px solid var(--qa-border);
+  background: var(--qa-surface-high);
+  color: var(--qa-text);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .member-list-page .members-table-card {
   border: 1px solid var(--qa-border);

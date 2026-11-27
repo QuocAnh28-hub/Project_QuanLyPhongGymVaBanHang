@@ -9,8 +9,8 @@
 .equipment-page button:disabled { opacity: .5; cursor: not-allowed; }
 .equipment-page button:hover:not(:disabled) { filter: brightness(1.12); }
 .equipment-page :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--qa-primary); outline-offset: 3px; }
-.equipment-filters { display: grid; grid-template-columns: minmax(200px, 1fr) 200px 220px; gap: 12px; padding: 16px; margin: 20px 0; border: 1px solid var(--qa-border); border-radius: 12px; background: var(--qa-surface-low); }
-.equipment-page :is(input, select, textarea) { width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-surface-high); color: var(--qa-text); font: inherit; font-size: 13px; }
+.equipment-filters { display: grid; grid-template-columns: minmax(200px, 1fr) 200px 220px; gap: 12px; padding: 16px; margin: 0 0 20px; border: 1px solid var(--qa-border); border-radius: 12px; background: var(--qa-surface-low); }
+.equipment-page :is(input, select, textarea) { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-surface-lowest); color: var(--qa-text); font: inherit; font-size: 13px; color-scheme: dark; }
 .equipment-table-wrap { overflow-x: auto; border: 1px solid var(--qa-border); border-radius: 12px; background: var(--qa-surface-low); }
 .equipment-table { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 13px; }
 .equipment-table th { color: var(--qa-muted); font-family: var(--font-heading); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.045em; text-align: left; background: var(--qa-surface); padding: 14px 16px; border-bottom: 1px solid var(--qa-border); white-space: nowrap; }
