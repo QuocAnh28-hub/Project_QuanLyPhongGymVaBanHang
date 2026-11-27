@@ -129,10 +129,18 @@ export default function CheckInQrPage() {
           <span className="online-badge">● MYSQL · SIGNED TOKEN</span>
         </div>
         <div className="heading-actions">
-          <button disabled={loading || busy || cleaning || !!error || !rows.some(row => row.TrangThai === 'EXPIRED')}
-            title="Xóa QR hết hạn, giữ nguyên lịch sử check-in"
-            onClick={() => void cleanup()}>
-            {cleaning ? 'Đang dọn QR…' : 'Dọn QR hết hạn'}
+          <button
+            disabled={
+              loading ||
+              busy ||
+              cleaning ||
+              !!error ||
+              !rows.some((row) => row.TrangThai === 'EXPIRED' || row.TrangThai === 'INACTIVE')
+            }
+            title="Xóa QR hết hạn và INACTIVE, giữ nguyên lịch sử check-in"
+            onClick={() => void cleanup()}
+          >
+            {cleaning ? 'Đang dọn QR…' : 'Dọn sạch QR'}
           </button>
           <button onClick={() => void load()}>↻ LÀM MỚI</button>
         </div>

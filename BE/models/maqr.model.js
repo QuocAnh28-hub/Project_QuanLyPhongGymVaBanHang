@@ -44,10 +44,13 @@ Maqr.getMembers = (ids, callback) => {
 };
 
 Maqr.cleanupExpired = (callback) => {
-  db.query("DELETE FROM maqr WHERE TrangThai='EXPIRED' OR NgayHetHan<=NOW()", (error, result) => {
-    if (error) return callback(error);
-    callback(null, { deleted: result.affectedRows });
-  });
+  db.query(
+    "DELETE FROM maqr WHERE TrangThai IN ('EXPIRED', 'INACTIVE') OR NgayHetHan <= NOW()",
+    (error, result) => {
+      if (error) return callback(error);
+      callback(null, { deleted: result.affectedRows });
+    }
+  );
 };
 
 Maqr.revoke = (id, callback) => {

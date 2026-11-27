@@ -26,15 +26,15 @@ async function main() {
     await connection.query("INSERT INTO checkin VALUES (1,1,'CHECKED_IN','2026-10-08 08:00:00')");
     db.query = (sql, callback) => connection.query(sql).then(([result]) => callback(null,result),callback);
     const cleanup = () => new Promise((resolve,reject)=>Maqr.cleanupExpired((e,r)=>e?reject(e):resolve(r)));
-    assert.equal((await cleanup()).deleted,3);
+    assert.equal((await cleanup()).deleted,4);
     const [qr] = await connection.query('SELECT MaQRID FROM maqr ORDER BY MaQRID');
-    assert.deepEqual(qr.map(r=>r.MaQRID),[3,4,5]);
+    assert.deepEqual(qr.map(r=>r.MaQRID),[3,4]);
     const [[history]] = await connection.query('SELECT * FROM checkin');
     assert.equal(history.MaQRID,null);
     assert.equal(history.TrangThai,'CHECKED_IN');
     assert.equal(history.CheckInID,1);
     assert.equal((await cleanup()).deleted,0);
-    console.log('QR cleanup passed: expired only, history preserved, repeat safe.');
+    console.log('QR cleanup passed: expired and inactive removed, history preserved, repeat safe.');
   } finally {
     db.query = originalQuery;
     await connection.query('DROP DATABASE IF EXISTS ??', [testName]);

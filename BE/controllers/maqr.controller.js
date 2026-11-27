@@ -19,8 +19,8 @@ const MaqrController = {
 
   cleanupExpired: (_req, res) => {
     Maqr.cleanupExpired((error, result) => {
-      if (error) return res.status(500).json({ message: 'Không thể dọn QR hết hạn' });
-      res.json({ message: `Đã xóa ${result.deleted} mã QR hết hạn.`, data: result });
+      if (error) return res.status(500).json({ message: 'Không thể dọn QR hết hạn và không hoạt động' });
+      res.json({ message: `Đã xóa ${result.deleted} mã QR hết hạn & không hoạt động.`, data: result });
     });
   },
 
