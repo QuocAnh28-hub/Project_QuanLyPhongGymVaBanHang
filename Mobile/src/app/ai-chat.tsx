@@ -26,15 +26,15 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'model',
   text:
-    'Xin chào! Tôi là QA-Gym AI, trợ lý tư vấn của phòng tập.\n\n' +
-    'Tôi có thể hỗ trợ bạn tìm hiểu về gói tập, sản phẩm, thông tin đăng ký và lịch sử check-in. Bạn cần hỗ trợ gì?',
+    'Xin chào! Tôi là QA-Gym AI.\n\n' +
+    'Tôi có thể tra cứu gói tập của bạn, tư vấn chọn gói & PT theo mục tiêu, kiểm tra lịch PT trống, máy tập, độ đông phòng gym, đơn hàng, sản phẩm và mã khuyến mãi. Bạn cần hỏi gì?',
 };
 
 const SUGGESTIONS = [
-  'Phòng Gym hiện có những gói tập nào?',
-  'Gói nào có thời hạn dài nhất?',
-  'Tôi đã đăng ký gói tập nào?',
-  'Phòng Gym có những sản phẩm gì?',
+  'Gói tập của tôi còn hạn đến khi nào?',
+  'Tư vấn gói tập phù hợp với mục tiêu của tôi',
+  'Phòng tập có những PT và lịch trống nào?',
+  'Hiện tại có mã khuyến mãi hoặc sản phẩm gì?',
 ];
 
 export default function AiChatScreen() {
@@ -247,7 +247,7 @@ export default function AiChatScreen() {
           <View style={styles.inputBox}>
             <TextInput
               style={styles.textInput}
-              placeholder="Nhập câu hỏi của bạn..."
+              placeholder="Hỏi về gói tập, PT, máy tập, đơn hàng..."
               placeholderTextColor="#858b80"
               value={input}
               onChangeText={setInput}

@@ -38,7 +38,8 @@ const AiAgentController = {
       console.error("Stack:", error.stack);
       console.error("=====================================");
 
-      return res.status(500).json({
+      const status = error.status || (error.message.includes("Cuộc trò chuyện") ? 404 : 500);
+      return res.status(status).json({
         success: false,
         message: error.message.includes("Cuộc trò chuyện")
           ? error.message
