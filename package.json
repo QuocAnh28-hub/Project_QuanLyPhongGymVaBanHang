@@ -1,5 +1,10 @@
 {
-  "dependencies": {
-    "@google/genai": "^2.30.0"
+  "name": "qa-gym-workspace",
+  "private": true,
+  "scripts": {
+    "test:be": "npm --prefix BE test",
+    "test:website": "npm --prefix Website test",
+    "test:mobile": "npm --prefix Mobile test",
+    "test": "npm run test:be && npm run test:website && npm run test:mobile"
   }
 }

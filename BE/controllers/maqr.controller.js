@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const Maqr = require('../models/maqr.model');
+const { positiveInteger, sendDbError } = require('../common/controller-helpers');
 
 function ownerId(token) {
   try {
@@ -45,28 +46,22 @@ const MaqrController = {
     Maqr.revoke(id, (err, result) => err ? res.status(err.status || 500).json({ message: err.message || 'Không thể thu hồi QR' }) : res.json({ message: 'Đã thu hồi QR', data: result }));
   },
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Maqr.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
-      res.json(result);
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy danh sách QR');
+      res.json((result || []).map((row) => ({
+        ...row,
+        MaCode: typeof row.MaCode === 'string' ? mask(row.MaCode) : row.MaCode,
+      })));
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.MaQRID;
+    const id = positiveInteger(req.params.MaQRID);
+    if (!id) return res.status(400).json({ message: 'MaQRID không hợp lệ' });
 
     Maqr.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy thông tin QR');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -74,64 +69,17 @@ const MaqrController = {
         });
       }
 
-      res.json(result[0]);
-    });
-  },
-
-  create: (req, res) => {
-    const data = req.body;
-
-    Maqr.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
-
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
-  },
-
-  update: (req, res) => {
-    const id = req.params.MaQRID;
-    const data = req.body;
-
-    Maqr.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
-
+      const row = result[0];
       res.json({
-        message: 'Cập nhật thành công',
-        data: result
+        ...row,
+        MaCode: typeof row.MaCode === 'string' ? mask(row.MaCode) : row.MaCode,
       });
     });
   },
 
-  delete: (req, res) => {
-    const id = req.params.MaQRID;
-
-    Maqr.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
-  }
+  create: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ tạo QR qua endpoint này.' }),
+  update: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ sửa QR qua endpoint này.' }),
+  delete: (_req, res) => res.status(405).json({ message: 'Vui lòng dùng endpoint /maqr/admin/expired.' }),
 
 };
 

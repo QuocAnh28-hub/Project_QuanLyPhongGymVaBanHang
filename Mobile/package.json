@@ -47,7 +47,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "npx eslint src",
+    "typecheck": "npx tsc --noEmit",
+    "test": "node --test tests/*.cjs"
   },
   "private": true
 }

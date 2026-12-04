@@ -142,23 +142,6 @@ export function AuthDivider({ title }: { title: string }) {
     </View>
   );
 }
-export function SocialButtons() {
-  const handleSocialLogin = (_provider: 'google' | 'apple') => {
-    /* TODO: connect OAuth when configured. */
-  };
-  return (
-    <View style={s.socialRow}>
-      <Pressable style={s.social} onPress={() => handleSocialLogin('google')}>
-        <Text style={[s.socialIcon, { color: '#c3f400' }]}>G</Text>
-        <Text style={s.socialText}>Google</Text>
-      </Pressable>
-      <Pressable style={s.social} onPress={() => handleSocialLogin('apple')}>
-        <Ionicons name="logo-apple" size={21} color={C.text} />
-        <Text style={s.socialText}>Apple ID</Text>
-      </Pressable>
-    </View>
-  );
-}
 export function AuthLink({
   text,
   action,

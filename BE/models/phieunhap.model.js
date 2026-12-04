@@ -30,6 +30,34 @@ Phieunhap.getAll = (callback) => {
   });
 };
 
+Phieunhap.getAdminOverview = async () => {
+  const pool = db.promise();
+  const [[warehouses], [receipts], [lines], [products], [employees], [inventory]] = await Promise.all([
+    pool.query('SELECT * FROM `kho` ORDER BY `KhoID`'),
+    pool.query('SELECT * FROM `phieunhap` ORDER BY `PhieuNhapID` DESC'),
+    pool.query('SELECT * FROM `chitietphieunhap` ORDER BY `ChiTietPhieuNhapID`'),
+    pool.query('SELECT * FROM `sanpham` ORDER BY `SanPhamID`'),
+    pool.query('SELECT `NhanVienID`, `HoTen`, `TrangThai` FROM `nhanvien` ORDER BY `NhanVienID`'),
+    pool.query('SELECT `KhoID`, `SanPhamID`, `SoLuongTon` FROM `tonkho` ORDER BY `KhoID`, `SanPhamID`'),
+  ]);
+  return { warehouses, receipts, lines, products, employees, inventory };
+};
+
+Phieunhap.getDetailById = async (PhieuNhapID) => {
+  const pool = db.promise();
+  const [receipts] = await pool.query('SELECT * FROM `phieunhap` WHERE `PhieuNhapID` = ? LIMIT 1', [PhieuNhapID]);
+  if (!receipts.length) return null;
+  const [items] = await pool.query(
+    `SELECT c.*, s.TenSanPham, s.DonViTinh
+     FROM chitietphieunhap c
+     LEFT JOIN sanpham s ON s.SanPhamID = c.SanPhamID
+     WHERE c.PhieuNhapID = ?
+     ORDER BY c.ChiTietPhieuNhapID`,
+    [PhieuNhapID],
+  );
+  return { receipt: receipts[0], items };
+};
+
 Phieunhap.insert = (phieunhap, callback) => {
   const sqlString = "INSERT INTO `phieunhap` SET ?";
   db.query(sqlString, phieunhap, (err, res) => {

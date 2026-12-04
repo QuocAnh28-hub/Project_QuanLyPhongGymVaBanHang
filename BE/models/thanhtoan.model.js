@@ -173,7 +173,9 @@ Thanhtoan.getHistoryByAccount = (accountId, callback) => {
     ORDER BY date DESC, id DESC`, [accountId, accountId], callback);
 };
 
-Thanhtoan.confirmPackagePayment = (ThanhToanID, callback) => {
+Thanhtoan.confirmPackagePayment = (input, callback) => {
+  const ThanhToanID = typeof input === 'object' && input !== null ? input.paymentId : input;
+  const confirmedByAccountId = typeof input === 'object' && input !== null ? Number(input.confirmedByAccountId || 0) : 0;
   db.getConnection(async (connectionError, connection) => {
     if (connectionError) return callback(connectionError);
     const query = connection.promise();
@@ -222,6 +224,17 @@ Thanhtoan.confirmPackagePayment = (ThanhToanID, callback) => {
         throw appError(409, "REGISTRATION_NOT_PENDING", "Đăng ký gói tập không còn ở trạng thái PENDING");
       }
 
+      let confirmedEmployeeId = payment.NhanVienID || null;
+      if (confirmedByAccountId > 0) {
+        const [employees] = await query.query(
+          "SELECT NhanVienID FROM nhanvien WHERE TaiKhoanID = ? AND TrangThai = 'ACTIVE' LIMIT 1",
+          [confirmedByAccountId],
+        );
+        if (employees[0]?.NhanVienID) {
+          confirmedEmployeeId = employees[0].NhanVienID;
+        }
+      }
+
       const registration = registrations[0];
       await query.query('SELECT HoiVienID FROM hoivien WHERE HoiVienID=? FOR UPDATE', [registration.HoiVienID]);
       const mode = activationMode(payment);
@@ -239,9 +252,13 @@ Thanhtoan.confirmPackagePayment = (ThanhToanID, callback) => {
           FROM dangkygoitap d INNER JOIN thanhtoan p ON p.DangKyID=d.DangKyID AND p.TrangThai='SUCCESS'
           WHERE d.HoiVienID=? AND d.DangKyID<>? AND d.TrangThai='ACTIVE' AND d.NgayKetThuc>=CURDATE()`, [registration.HoiVienID, payment.DangKyID]);
         if (queue[0].MaxNgayKetThuc) start = nextDay(queue[0].MaxNgayKetThuc);
+        if (registration.Today && start < registration.Today) start = registration.Today;
       }
       const end = addMonthsClamped(start, months);
-      await query.query("UPDATE thanhtoan SET TrangThai = 'SUCCESS', NgayThanhToan = NOW() WHERE ThanhToanID = ?", [ThanhToanID]);
+      await query.query(
+        "UPDATE thanhtoan SET TrangThai = 'SUCCESS', NhanVienID = ?, NgayThanhToan = NOW() WHERE ThanhToanID = ?",
+        [confirmedEmployeeId, ThanhToanID],
+      );
       const [registrationUpdate] = await query.query(
         "UPDATE dangkygoitap SET TrangThai='ACTIVE',NgayBatDau=?,NgayKetThuc=? WHERE DangKyID=? AND TrangThai='PENDING'",
         [start, end, payment.DangKyID],
@@ -267,14 +284,15 @@ Thanhtoan.confirmPackagePayment = (ThanhToanID, callback) => {
       const [invoice] = await query.query(
         `INSERT INTO hoadon (ThanhToanID, NhanVienID, TongTien, TrangThai)
          VALUES (?, ?, ?, 'ACTIVE')
-         ON DUPLICATE KEY UPDATE ThanhToanID = VALUES(ThanhToanID)`,
-        [payment.ThanhToanID, payment.NhanVienID, payment.SoTien],
+         ON DUPLICATE KEY UPDATE NhanVienID = COALESCE(VALUES(NhanVienID), NhanVienID), ThanhToanID = VALUES(ThanhToanID)`,
+        [payment.ThanhToanID, confirmedEmployeeId, payment.SoTien],
       );
       const [invoices] = await query.query("SELECT HoaDonID FROM hoadon WHERE ThanhToanID = ?", [ThanhToanID]);
 
       await query.commit();
       callback(null, {
         ...payment,
+        NhanVienID: confirmedEmployeeId,
         TrangThai: "SUCCESS",
         TrangThaiDangKy: "ACTIVE",
         ActivationMode: mode,
@@ -343,6 +361,19 @@ Thanhtoan.getById = (ThanhToanID, callback) => {
   });
 };
 
+Thanhtoan.backfillMissingPackageInvoices = (callback) => {
+  db.query(
+    `INSERT IGNORE INTO hoadon (ThanhToanID, NhanVienID, NgayLap, TongTien, TrangThai)
+     SELECT tt.ThanhToanID, tt.NhanVienID, tt.NgayThanhToan, tt.SoTien, 'ACTIVE'
+     FROM thanhtoan tt
+     LEFT JOIN hoadon hd ON hd.ThanhToanID = tt.ThanhToanID
+     WHERE tt.TrangThai = 'SUCCESS'
+       AND tt.DangKyID IS NOT NULL
+       AND hd.HoaDonID IS NULL`,
+    callback,
+  );
+};
+
 Thanhtoan.getAll = (callback) => {
   const sqlString = `
     SELECT tt.ThanhToanID, tt.HoiVienID, hv.HoTen AS HoiVien,
@@ -357,46 +388,11 @@ Thanhtoan.getAll = (callback) => {
     LEFT JOIN hoadon hd ON hd.ThanhToanID = tt.ThanhToanID
     LEFT JOIN shopcheckout sc ON sc.ThanhToanID = tt.ThanhToanID
     ORDER BY tt.NgayThanhToan DESC, tt.ThanhToanID DESC`;
-  db.query(`INSERT IGNORE INTO hoadon (ThanhToanID, NhanVienID, TongTien, TrangThai)
-    SELECT tt.ThanhToanID,tt.NhanVienID,tt.SoTien,'ACTIVE' FROM thanhtoan tt
-    LEFT JOIN hoadon hd ON hd.ThanhToanID=tt.ThanhToanID
-    WHERE tt.TrangThai='SUCCESS' AND tt.DangKyID IS NOT NULL AND hd.HoaDonID IS NULL`, error => {
-    if (error) return callback(error);
-    db.query(sqlString, (err, result) => {
-      if (err) {
-        return callback(err);
-      }
-      callback(null, result);
-    });
-  });
-  };
-
-Thanhtoan.insert = (thanhtoan, callback) => {
-  const sqlString = "INSERT INTO `thanhtoan` SET ?";
-  db.query(sqlString, thanhtoan, (err, res) => {
+  db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
     }
-    callback(null, { ThanhToanID: res.insertId, ...thanhtoan });
-  });
-};
-
-Thanhtoan.update = (thanhtoan, ThanhToanID, callback) => {
-  const sqlString = "UPDATE `thanhtoan` SET ? WHERE `ThanhToanID` = ?";
-  db.query(sqlString, [thanhtoan, ThanhToanID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật thanhtoan thành công" });
-  });
-};
-
-Thanhtoan.delete = (ThanhToanID, callback) => {
-  db.query("DELETE FROM `thanhtoan` WHERE `ThanhToanID` = ?", [ThanhToanID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Xóa thanhtoan thành công" });
+    callback(null, result);
   });
 };
 

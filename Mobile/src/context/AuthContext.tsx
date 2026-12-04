@@ -13,11 +13,15 @@ import {
 import { readLocal, writeLocal } from '@/lib/local-store';
 import {
   API_TOKEN,
+  API_TOKEN_EXPIRES_AT,
   isActiveCustomer,
+  isTokenExpired,
   loginAccount,
   logoutAccount,
+  normalizeExpiresAtMs,
   registerAccount,
   restoreAccount,
+  subscribeUnauthorized,
   type ApiAccount,
 } from '@/lib/account-api';
 import { getMemberProfile } from '@/lib/profile-api';
@@ -35,7 +39,9 @@ type Account = {
   birthDate: string | null;
   fitnessGoal: string | null;
 };
-type Registration = Pick<Account, 'name' | 'email' | 'phone' | 'password'>;
+type Registration = Pick<Account, 'name' | 'email' | 'phone' | 'password'> & {
+  fitnessGoal?: string;
+};
 type Recovery = {
   email: string;
   verified: boolean;
@@ -86,22 +92,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthValue['user']>(null);
   const [savedCredential, setSavedCredential] = useState('');
   const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    return subscribeUnauthorized(() => {
+      setUser(null);
+      setRecovery(null);
+      setSessionExpiresAt(null);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!sessionExpiresAt) return;
+    const delayMs = Math.min(
+      Math.max(0, sessionExpiresAt - Date.now()),
+      2147483647
+    );
+    const timer = setTimeout(() => {
+      void writeLocal(API_TOKEN, null).catch(() => {});
+      void writeLocal(API_TOKEN_EXPIRES_AT, null).catch(() => {});
+      setUser(null);
+      setRecovery(null);
+      setSessionExpiresAt(null);
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [sessionExpiresAt]);
+
   useEffect(() => {
     (async () => {
       try {
-        const [remembered, apiSession] = await Promise.all([
+        const [remembered, apiSession, expiresRaw] = await Promise.all([
           readLocal(REMEMBERED),
           readLocal(API_TOKEN),
+          readLocal(API_TOKEN_EXPIRES_AT),
         ]);
-        if (apiSession) {
+        if (apiSession && isTokenExpired(expiresRaw)) {
+          await Promise.all([
+            writeLocal(API_TOKEN, null).catch(() => {}),
+            writeLocal(API_TOKEN_EXPIRES_AT, null).catch(() => {}),
+          ]);
+        } else if (apiSession) {
           const account = await restoreAccount();
-          if (account && isActiveCustomer(account))
+          if (account && isActiveCustomer(account)) {
             setUser(await profileIdentity(account));
-          else await writeLocal(API_TOKEN, null);
+            setSessionExpiresAt(normalizeExpiresAtMs(expiresRaw));
+          } else {
+            await Promise.all([
+              writeLocal(API_TOKEN, null).catch(() => {}),
+              writeLocal(API_TOKEN_EXPIRES_AT, null).catch(() => {}),
+            ]);
+          }
         }
         setSavedCredential(remembered ?? '');
       } catch {
         setUser(null);
+        setSessionExpiresAt(null);
       } finally {
         setReady(true);
       }
@@ -115,8 +160,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const session = await loginAccount(credential.trim().toLowerCase(), password);
     const account = session?.account;
     if (!session || !account || !isActiveCustomer(account)) return false;
+    const expiresMs = normalizeExpiresAtMs(session.expiresAt);
     try {
       await writeLocal(API_TOKEN, session.token);
+      await writeLocal(
+        API_TOKEN_EXPIRES_AT,
+        expiresMs ? String(expiresMs) : null
+      );
       await writeLocal(REMEMBERED, remember ? credential.trim() : null);
     } catch (error) {
       throw new Error(
@@ -124,6 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     }
     setSavedCredential(remember ? credential.trim() : '');
+    setSessionExpiresAt(expiresMs);
     setUser(await profileIdentity(account));
     return true;
   }
@@ -139,12 +190,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: account.name.trim(),
       email: account.email.trim().toLowerCase(),
       phone: account.phone.replace(/\s/g, '').replace(/^\+84/, '0'),
+      ...(account.fitnessGoal?.trim() && {
+        fitnessGoal: account.fitnessGoal.trim(),
+      }),
     });
     return null;
   }
   async function logout() {
     await logoutAccount().catch(() => null);
     await writeLocal(API_TOKEN, null);
+    await writeLocal(API_TOKEN_EXPIRES_AT, null);
+    setSessionExpiresAt(null);
     setUser(null);
     setRecovery(null);
   }

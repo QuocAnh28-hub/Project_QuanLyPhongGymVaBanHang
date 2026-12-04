@@ -1,4 +1,5 @@
 const { randomInt, randomBytes, createHash, timingSafeEqual } = require('node:crypto');
+const { isValidEmail, isValidAccountPassword } = require('../common/controller-helpers');
 const hash = value => createHash('sha256').update(value).digest();
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -17,7 +18,7 @@ function createRecoveryService({ findAccount, updatePassword, sendCode, now = Da
     limits.set(key, entry);
   }
   function normalize(email) {
-    if (typeof email !== 'string' || email.length > 100 || !/^[^\s<>;,]+@[^\s<>;,]+\.[^\s<>;,]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       throw fail(400, 'Email không hợp lệ.');
     }
     return email.trim().toLowerCase();
@@ -74,7 +75,7 @@ function createRecoveryService({ findAccount, updatePassword, sendCode, now = Da
     async reset(email, token, password) {
       email = normalize(email);
       clean();
-      if (typeof password !== 'string' || password.length < 8 || password.length > 255 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      if (!isValidAccountPassword(password)) {
         throw fail(400, 'Mật khẩu cần 8–255 ký tự, gồm chữ và số.');
       }
       const entry = sessions.get(email);

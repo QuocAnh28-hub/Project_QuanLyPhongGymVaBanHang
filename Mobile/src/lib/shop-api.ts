@@ -1,4 +1,5 @@
 import { authenticatedFetch, baseUrl } from './account-api';
+import { resolveMediaUrl } from './media-url';
 
 export { request as shopRequest };
 export class ShopApiError extends Error {
@@ -78,17 +79,12 @@ function product<T extends ShopProduct>(row: T): T {
   const price = Number(row.GiaBan);
   if (!Number.isFinite(price) || price < 0)
     throw new Error('Giá sản phẩm không hợp lệ.');
-  const image = row.HinhAnh?.trim();
   return {
     ...row,
     SanPhamID: Number(row.SanPhamID),
     DanhMucID: Number(row.DanhMucID),
     GiaBan: price,
-    HinhAnh: image
-      ? /^https?:\/\//i.test(image)
-        ? image
-        : `${baseUrl}/${image.replace(/^\/+/, '')}`
-      : null,
+    HinhAnh: resolveMediaUrl(row.HinhAnh),
   };
 }
 export async function getCatalog() {

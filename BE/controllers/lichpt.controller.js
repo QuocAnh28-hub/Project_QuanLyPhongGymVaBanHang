@@ -1,12 +1,8 @@
 const Lichpt = require('../models/lichpt.model');
-
-function positiveInteger(value) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
+const { positiveInteger, isValidYmdDate, sendDbError } = require('../common/controller-helpers');
 
 function validDate(value) {
-  return !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return !value || isValidYmdDate(value);
 }
 
 function schedulePayload(body) {
@@ -15,7 +11,7 @@ function schedulePayload(body) {
   const GioBatDau = String(body?.GioBatDau || '');
   const GioKetThuc = String(body?.GioKetThuc || '');
   const TrangThai = String(body?.TrangThai || '');
-  if (!PTID || !/^\d{4}-\d{2}-\d{2}$/.test(NgayLam) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(GioBatDau)
+  if (!PTID || !isValidYmdDate(NgayLam) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(GioBatDau)
       || !/^([01]\d|2[0-3]):[0-5]\d$/.test(GioKetThuc) || GioKetThuc <= GioBatDau
       || !['AVAILABLE', 'OFF'].includes(TrangThai)) return null;
   return { PTID, NgayLam, GioBatDau, GioKetThuc, TrangThai };
@@ -23,7 +19,7 @@ function schedulePayload(body) {
 
 function respondWriteError(res, error, fallback) {
   if (error?.status) return res.status(error.status).json({ message: error.message, code: error.code });
-  return res.status(500).json({ message: fallback, error });
+  return sendDbError(res, error, fallback);
 }
 
 const LichptController = {
@@ -42,28 +38,19 @@ const LichptController = {
     });
   },
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Lichpt.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
       res.json(result);
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.LichPTID;
+    const id = positiveInteger(req.params.LichPTID);
+    if (!id) return res.status(400).json({ message: 'LichPTID không hợp lệ' });
 
     Lichpt.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
 
       if (!result || result.length === 0) {
         return res.status(404).json({

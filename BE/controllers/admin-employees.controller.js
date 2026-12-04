@@ -1,5 +1,6 @@
 const db = require('../common/db');
 const { hashPassword } = require('../common/password');
+const { revokeAccountTokens } = require('../middleware/auth');
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const id = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 function profile(body = {}) {
@@ -65,6 +66,9 @@ exports.access = (req, res) => transaction(res, async connection => {
   const target = Number(rows[0].TaiKhoanID);
   if (target === Number(req.adminAccountId) && (req.body.VaiTro !== 'ADMIN' || req.body.TrangThaiTaiKhoan !== 'ACTIVE')) throw fail('Không thể tự khóa hoặc hạ quyền tài khoản đang đăng nhập.', 409);
   await connection.query('UPDATE taikhoan SET VaiTro = ?, TrangThai = ? WHERE TaiKhoanID = ?', [req.body.VaiTro, req.body.TrangThaiTaiKhoan, target]);
+  if (typeof revokeAccountTokens === 'function') {
+    revokeAccountTokens(target);
+  }
   return { message: 'Đã cập nhật quyền truy cập.' };
 });
 exports.profile = profile;

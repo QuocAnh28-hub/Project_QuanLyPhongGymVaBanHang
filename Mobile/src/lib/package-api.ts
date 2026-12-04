@@ -202,7 +202,6 @@ export function packageFromApi(apiPackage: ApiPackage): GymPackage {
     description: apiPackage.MoTa?.trim() || 'Chưa có mô tả.',
     availability: apiPackage.TrangThai === 'ACTIVE' ? 'active' : 'inactive',
     accessHours: undefined,
-    requiresStudentVerification: undefined,
     durations: [
       {
         months,
@@ -231,7 +230,6 @@ export function packageFromApiDetail(apiPackage: ApiPackageDetail): GymPackage {
     description: apiPackage.MoTa?.trim() || 'Chưa có mô tả.',
     availability: apiPackage.TrangThai === 'ACTIVE' ? 'active' : 'inactive',
     accessHours: undefined,
-    requiresStudentVerification: undefined,
     durations: [...apiPackage.ThoiHan]
       .filter((row) => row.TrangThai === 'ACTIVE')
       .sort((a, b) => a.SoThang - b.SoThang)

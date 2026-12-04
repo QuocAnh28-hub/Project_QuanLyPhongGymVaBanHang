@@ -1,5 +1,5 @@
 const Goitap = require('../models/goitap.model');
-const id = value => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+const { positiveInteger: id } = require('../common/controller-helpers');
 const fail = (res, error, message) => res.status(error.status || 500).json({ message: error.message || message });
 
 function packageInput(body) {
@@ -31,7 +31,11 @@ function packageInput(body) {
 
 module.exports = {
   getAll: (_req, res) => Goitap.getAll((e, rows) => e ? fail(res, e, 'Không thể tải gói tập') : res.json(rows)),
-  getById: (req, res) => Goitap.getById(req.params.GoiTapID, (e, rows) => e ? fail(res, e, 'Không thể tải gói tập') : rows.length ? res.json(rows[0]) : res.status(404).json({ message: 'Không tìm thấy gói tập' })),
+  getById: (req, res) => {
+    const packageId = id(req.params.GoiTapID);
+    if (!packageId) return res.status(400).json({ message: 'GoiTapID không hợp lệ' });
+    Goitap.getById(packageId, (e, rows) => e ? fail(res, e, 'Không thể tải gói tập') : rows.length ? res.json(rows[0]) : res.status(404).json({ message: 'Không tìm thấy gói tập' }));
+  },
   getActive: (_req, res) => Goitap.getActive((e, rows) => e ? fail(res, e, 'Không thể tải gói tập') : res.json(rows)),
   getActiveById: (req, res) => {
     const packageId = id(req.params.GoiTapID);

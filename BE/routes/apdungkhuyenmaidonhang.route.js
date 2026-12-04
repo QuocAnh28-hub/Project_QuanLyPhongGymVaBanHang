@@ -5,8 +5,5 @@ const ApdungkhuyenmaidonhangController = require('../controllers/apdungkhuyenmai
 
 router.get('/', ApdungkhuyenmaidonhangController.getAll);
 router.get('/:ApDungKhuyenMaiID', ApdungkhuyenmaidonhangController.getById);
-router.post('/', ApdungkhuyenmaidonhangController.create);
-router.put('/:ApDungKhuyenMaiID', ApdungkhuyenmaidonhangController.update);
-router.delete('/:ApDungKhuyenMaiID', ApdungkhuyenmaidonhangController.delete);
 
 module.exports = router;

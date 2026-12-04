@@ -10,8 +10,5 @@ router.put('/account/:accountId/items', shopCart);
 
 router.get('/', GiohangController.getAll);
 router.get('/:GioHangID', GiohangController.getById);
-router.post('/', GiohangController.create);
-router.put('/:GioHangID', GiohangController.update);
-router.delete('/:GioHangID', GiohangController.delete);
 
 module.exports = router;

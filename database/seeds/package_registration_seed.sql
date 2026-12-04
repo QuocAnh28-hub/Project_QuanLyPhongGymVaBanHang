@@ -1,7 +1,7 @@
 -- Align the current Mobile voucher with the backend.
 USE gym_management;
 
-INSERT INTO KhuyenMai
+INSERT INTO khuyenmai
 (MaKhuyenMai, TenKhuyenMai, PhanTramGiam, SoTienGiam, NgayBatDau, NgayKetThuc, DieuKien, TrangThai)
 VALUES
 (

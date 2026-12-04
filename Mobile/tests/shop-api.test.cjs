@@ -16,7 +16,15 @@ function api(responses) {
   const calls = [];
   const context = {
     exports: {},
-    require: () => ({ baseUrl: 'http://test:3000', authenticatedFetch: (...args) => context.fetch(...args) }),
+    require: (id) => {
+      if (id === './media-url') {
+        return {
+          resolveMediaUrl: (v) =>
+            !v ? null : /^https?:\/\//i.test(v) ? v : v.startsWith('/uploads/') ? `http://test:3000${v}` : null,
+        };
+      }
+      return { baseUrl: 'http://test:3000', authenticatedFetch: (...args) => context.fetch(...args) };
+    },
     AbortController,
     setTimeout,
     clearTimeout,

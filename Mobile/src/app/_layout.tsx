@@ -23,15 +23,11 @@ function AuthStack() {
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="index" />
           <Stack.Screen name="ai-chat" />
-          <Stack.Screen name="packages" />
-          <Stack.Screen name="product" />
-          <Stack.Screen name="pt" />
-          <Stack.Screen name="profile" />
           <Stack.Screen name="product-detail" />
           <Stack.Screen name="package-detail" />
           <Stack.Screen name="package-enrollment" />
+          <Stack.Screen name="package-resume" />
           <Stack.Screen name="package-payment" />
           <Stack.Screen name="check-in-pass" />
           <Stack.Screen name="check-in-history" />
@@ -46,7 +42,6 @@ function AuthStack() {
           <Stack.Screen name="pt-detail" />
           <Stack.Screen name="pt-booking" />
           <Stack.Screen name="pt-schedule" />
-          <Stack.Screen name="admin" />
         </Stack.Protected>
       </Stack>
     </>

@@ -1,10 +1,5 @@
 const Promotion = require('../models/khuyenmai.model');
-const id = value => Number.isInteger(Number(value)) && Number(value)>0;
-const validDate = value => {
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))return false;
-  const date=new Date(value.replace(' ','T')+'Z');
-  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,19).replace('T',' ')===value;
-};
+const { positiveInteger: id, isValidYmdDateTime: validDate } = require('../common/controller-helpers');
 const valid = data => {
   const percent=Number(data?.PhanTramGiam ?? 0),amount=Number(data?.SoTienGiam ?? 0);
   const decimal=n=>Number.isFinite(n)&&Math.abs(n*100-Math.round(n*100))<0.001;

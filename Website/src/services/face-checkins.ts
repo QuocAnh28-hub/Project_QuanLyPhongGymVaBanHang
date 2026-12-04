@@ -1,5 +1,3 @@
-import { adminFetch } from './auth'
-
 export type FaceMode = 'OFF' | 'FACE_VERIFY' | 'FACE_AUTO'
 
 export type FaceSettings = {
@@ -77,15 +75,13 @@ export type FaceRecognizeResult = {
   } | null
 }
 
+import { apiRequest, fetchApiBlob } from './api'
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-  const response = await adminFetch(`${base}/checkin/admin/face/${path}`, {
+  return apiRequest<T>(`checkin/admin/face/${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    fallbackError: 'Yêu cầu nhận diện khuôn mặt thất bại.',
   })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message || 'Yêu cầu nhận diện khuôn mặt thất bại.')
-  return body
 }
 
 export const getFaceOverview = () => request<FaceOverview>('settings')
@@ -105,12 +101,8 @@ export const enrollMemberFace = (HoiVienID: number, descriptor: number[] | null)
   })
 
 export async function fetchMemberAvatarBlobUrl(HoiVienID: number): Promise<string | null> {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-  const response = await adminFetch(`${base}/checkin/admin/face/avatar/${HoiVienID}`)
-  if (!response.ok) return null
-  const blob = await response.blob()
-  if (!blob || blob.size === 0) return null
-  return URL.createObjectURL(blob)
+  const blob = await fetchApiBlob(`checkin/admin/face/avatar/${HoiVienID}`)
+  return blob ? URL.createObjectURL(blob) : null
 }
 
 export const removeMemberFace = (HoiVienID: number) =>

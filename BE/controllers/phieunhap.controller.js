@@ -1,29 +1,30 @@
 const Phieunhap = require('../models/phieunhap.model');
+const { positiveInteger, sendDbError } = require('../common/controller-helpers');
 
 const PhieunhapController = {
 
-  getAll: (req, res) => {
+  getOverview: async (_req, res) => {
+    try {
+      const overview = await Phieunhap.getAdminOverview();
+      res.json(overview);
+    } catch (err) {
+      return sendDbError(res, err, 'Lỗi khi lấy tổng quan kho nhập');
+    }
+  },
+
+  getAll: (_req, res) => {
     Phieunhap.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
       res.json(result);
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.PhieuNhapID;
+    const id = positiveInteger(req.params.PhieuNhapID);
+    if (!id) return res.status(400).json({ message: 'PhieuNhapID không hợp lệ' });
 
     Phieunhap.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -35,60 +36,23 @@ const PhieunhapController = {
     });
   },
 
-  create: (req, res) => {
-    const data = req.body;
-
-    Phieunhap.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
-
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
+  getDetail: async (req, res) => {
+    const id = positiveInteger(req.params.PhieuNhapID);
+    if (!id) return res.status(400).json({ message: 'PhieuNhapID không hợp lệ' });
+    try {
+      const detail = await Phieunhap.getDetailById(id);
+      if (!detail) return res.status(404).json({ message: 'Không tìm thấy phiếu nhập' });
+      res.json(detail);
+    } catch (err) {
+      return sendDbError(res, err, 'Lỗi khi lấy chi tiết phiếu nhập');
+    }
   },
 
-  update: (req, res) => {
-    const id = req.params.PhieuNhapID;
-    const data = req.body;
+  create: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng POST /phieunhap/with-items' }),
 
-    Phieunhap.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
+  update: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ cập nhật trực tiếp phiếu nhập' }),
 
-      res.json({
-        message: 'Cập nhật thành công',
-        data: result
-      });
-    });
-  },
-
-  delete: (req, res) => {
-    const id = req.params.PhieuNhapID;
-
-    Phieunhap.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
-  }
+  delete: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ xóa trực tiếp phiếu nhập' })
 
 };
 

@@ -4,18 +4,15 @@ import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   AuthButton,
-  AuthDivider,
   AuthField,
   AuthLink,
   AuthScreen,
-  SocialButtons,
   authStyles,
 } from '@/components/auth-ui';
 import { AuthColors as C } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 
 const hero = require('../../assets/auth/login/gym-hero.jpg');
-const gymStatus = { occupancy: 'Vắng (38% công suất)', hours: '24/7 OPEN' }; // presentation mock
 export default function Login() {
   const { login, savedCredential } = useAuth();
   const [credential, setCredential] = useState(savedCredential);
@@ -46,9 +43,6 @@ export default function Login() {
     } finally {
       setSubmitting(false);
     }
-  }
-  function handleBiometricLogin() {
-    /* TODO: connect native biometric authentication. */
   }
   return (
     <AuthScreen showHeader={false}>
@@ -117,29 +111,15 @@ export default function Login() {
         onPress={handleLogin}
         disabled={submitting}
       />
-      <View style={[authStyles.card, s.bio]}>
-        <View style={s.iconBox}>
-          <Ionicons name="finger-print" size={27} color={C.lime} />
-        </View>
-        <View style={s.bioCopy}>
-          <Text style={s.bioTitle}>Xác thực sinh trắc học</Text>
-          <Text style={s.muted}>Face ID / Touch ID cho hội viên</Text>
-        </View>
-        <Pressable style={s.scan} onPress={handleBiometricLogin}>
-          <Text style={s.scanText}>QUÉT NGAY</Text>
-        </Pressable>
-      </View>
-      <AuthDivider title="HOẶC ĐĂNG NHẬP NHANH BẰNG" />
-      <SocialButtons />
       <View style={s.status}>
         <View style={s.mintDot} />
         <Text style={s.statusText}>
-          Phòng tập hiện tại:{' '}
+          QA-Gym Center ·{' '}
           <Text style={{ fontWeight: '700', color: C.text }}>
-            {gymStatus.occupancy}
+            Khoái Châu, Hưng Yên
           </Text>
         </Text>
-        <Text style={s.hours}>{gymStatus.hours}</Text>
+        <Text style={s.hours}>24/7 OPEN</Text>
       </View>
       <AuthLink
         text="Chưa có tài khoản QA-Gym?"

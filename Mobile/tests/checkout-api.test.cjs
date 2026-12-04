@@ -3,7 +3,7 @@ const assert=require('assert/strict');
 const fs=require('fs'),path=require('path'),vm=require('vm'),ts=require('typescript');
 function client(status=200,body={DonHangID:12},invalidJson=false){
  const calls=[];let api;
- const context={exports:{},AbortController,setTimeout,clearTimeout,require:()=>({baseUrl:'http://test:3000',authenticatedFetch:async(url,init)=>{
+ const context={exports:{},AbortController,setTimeout,clearTimeout,require:(id)=>id==='./media-url'?{resolveMediaUrl:v=>v??null}:({baseUrl:'http://test:3000',authenticatedFetch:async(url,init)=>{
   calls.push({url,init});return{status,ok:status<400,json:async()=>{if(invalidJson)throw new SyntaxError('Bad JSON');return body;}};
  }})};
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/shop-api.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,context);

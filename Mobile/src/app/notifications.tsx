@@ -40,11 +40,12 @@ export default function NotificationsScreen() {
   const [error, setError] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const load = useCallback(async () => {
-    if (!user?.accountId) return;
+    const accountId = user?.accountId;
+    if (!accountId) return;
     try {
       const [items, options] = await Promise.all([
-        getNotifications(user.accountId),
-        getNotificationPreferences(user.accountId),
+        getNotifications(accountId),
+        getNotificationPreferences(accountId),
       ]);
       setRows(items);
       setPrefs(options);
@@ -52,7 +53,7 @@ export default function NotificationsScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không tải được thông báo');
     }
-  }, [user?.accountId]);
+  }, [user]);
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -80,6 +81,11 @@ export default function NotificationsScreen() {
     if (row.ActionType === 'MEMBERSHIP') router.push('/membership-detail');
     else if (row.ActionType === 'PT' && payload?.ThuePTID)
       router.push('/pt-schedule');
+    else if (row.ActionType === 'ORDER' && payload?.DonHangID)
+      router.push({
+        pathname: '/order-payment',
+        params: { orderId: String(payload.DonHangID) },
+      });
   }
   async function readAll() {
     if (!user?.accountId) return;
@@ -113,7 +119,13 @@ export default function NotificationsScreen() {
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.content}>
         <PendingPackageNotice />
-        <Pressable onPress={() => router.back()}>
+        <Pressable
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace('/(tabs)/profile')
+          }
+        >
           <Text style={s.link}>‹ QUAY LẠI</Text>
         </Pressable>
         <Text style={s.title}>THÔNG BÁO</Text>

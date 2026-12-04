@@ -1,3 +1,5 @@
+import { apiRequest } from './api'
+
 export type CheckInRow = {
   CheckInID: number
   HoiVienID: number
@@ -40,14 +42,7 @@ export type MemberOption = {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-  const response = await adminFetch(`${base}${url.replace(/^\/api/, '')}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message || 'Yêu cầu thất bại')
-  return body
+  return apiRequest<T>(url, options)
 }
 
 export const getTodayCheckIns = () =>
@@ -117,4 +112,3 @@ export const previewCheckIn = (code: string) =>
   request<CheckInPreview>('/api/checkin/admin/preview', { method: 'POST', body: JSON.stringify({ code }) })
 export const confirmCheckIn = (code: string) =>
   request<{ message: string; data: CheckInRow }>('/api/checkin/admin/confirm', { method: 'POST', body: JSON.stringify({ code }) })
-import { adminFetch } from './auth'

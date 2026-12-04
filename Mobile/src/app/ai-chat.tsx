@@ -7,12 +7,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { sendAiMessage } from '@/lib/ai-agent-api';
 
@@ -47,6 +47,8 @@ export default function AiChatScreen() {
   const [loading, setLoading] = useState(false);
 
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const messageSeq = useRef(0);
+  const nextId = (prefix: string) => `${prefix}-${++messageSeq.current}`;
 
   async function handleSend(text?: string) {
     const question = (text ?? input).trim();
@@ -54,7 +56,7 @@ export default function AiChatScreen() {
     if (!question || loading) return;
 
     const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: nextId('user'),
       role: 'user',
       text: question,
     };
@@ -72,7 +74,7 @@ export default function AiChatScreen() {
       setConversationId(result.conversationId);
 
       const aiMessage: ChatMessage = {
-        id: `model-${Date.now()}`,
+        id: nextId('model'),
         role: 'model',
         text: result.answer,
       };
@@ -85,7 +87,7 @@ export default function AiChatScreen() {
           : 'Đã xảy ra lỗi khi kết nối AI Agent.';
 
       const errorMessage: ChatMessage = {
-        id: `error-${Date.now()}`,
+        id: nextId('error'),
         role: 'model',
         text: errorText,
       };
@@ -104,7 +106,7 @@ export default function AiChatScreen() {
     setMessages([
       {
         ...WELCOME_MESSAGE,
-        id: `welcome-${Date.now()}`,
+        id: nextId('welcome'),
       },
     ]);
   }
@@ -155,7 +157,9 @@ export default function AiChatScreen() {
         <View style={styles.header}>
           <Pressable
             style={styles.backButton}
-            onPress={() => router.back()}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/(tabs)')
+            }
           >
             <Ionicons name="chevron-back" size={24} color="#f4f7ee" />
           </Pressable>

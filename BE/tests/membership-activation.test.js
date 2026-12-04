@@ -58,7 +58,7 @@ test('REPLACE confirmation ends current and shifts upcoming packages after the n
     calls.push({ sql, params });
     if (sql.startsWith('SELECT * FROM thanhtoan')) return [[{ ThanhToanID: 10, DangKyID: 20, HoiVienID: 9, NhanVienID: null, SoTien: 100, TrangThai: 'PENDING', NoiDung: 'PACKAGE_ACTIVATION:REPLACE_NOW' }]];
     if (sql.includes('SELECT d.DangKyID,th.SoThang')) return [[{ DangKyID: 30, SoThang: 1, ThangTang: 0 }, { DangKyID: 31, SoThang: 1, ThangTang: 0 }]];
-    if (sql.includes('d.HoiVienID,d.NgayBatDau')) return [[{ DangKyID: 20, HoiVienID: 9, NgayBatDau: '2026-10-01', NgayKetThuc: '2027-01-01', TrangThai: 'PENDING', SoThang: 3, ThangTang: 0, Today: '2026-10-01' }]];
+    if (sql.includes('d.HoiVienID,d.NgayBatDau') || (sql.includes('d.HoiVienID') && sql.includes("DATE_FORMAT(d.NgayBatDau"))) return [[{ DangKyID: 20, HoiVienID: 9, NgayBatDau: '2026-10-01', NgayKetThuc: '2027-01-01', TrangThai: 'PENDING', SoThang: 3, ThangTang: 0, Today: '2026-10-01' }]];
     if (sql.startsWith('SELECT HoiVienID FROM hoivien')) return [[]];
     if (sql.startsWith('UPDATE dangkygoitap d')) return [{ affectedRows: 1 }];
     if (sql.startsWith('UPDATE thanhtoan')) return [{ affectedRows: 1 }];

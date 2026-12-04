@@ -9,7 +9,7 @@ import {
   type CheckInRow,
 } from '../services/checkins'
 import { matchesCheckIn } from '../services/checkin-search'
-import { formatDate, memberCode, statusLabel } from '../services/members'
+import { exportCsv as downloadCsv, formatDate, memberCode, statusLabel } from '../services/members'
 
 function localDateKey() {
   const d = new Date()
@@ -109,24 +109,18 @@ export default function CheckInLivePage() {
   )
 
   const exportCsv = () => {
-    const csv = [
-      'HoiVienID,Tên,SĐT,Check-in,Check-out,Trạng thái',
-      ...shown.map((x) =>
-        [
-          x.HoiVienID,
-          x.HoTen,
-          x.SoDienThoai || '',
-          x.ThoiGianCheckIn,
-          x.ThoiGianCheckOut || '',
-          x.TrangThai,
-        ].join(',')
-      ),
-    ].join('\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = 'checkin-hom-nay.csv'
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadCsv('checkin-hom-nay.csv', [
+      ['HoiVienID', 'Tên', 'SĐT', 'Phương thức', 'Check-in', 'Check-out', 'Trạng thái'],
+      ...shown.map((x) => [
+        x.HoiVienID,
+        x.HoTen,
+        x.SoDienThoai || '',
+        x.PhuongThuc === 'FACE' ? 'Khuôn mặt' : 'Mã QR',
+        x.ThoiGianCheckIn,
+        x.ThoiGianCheckOut || '',
+        x.TrangThai,
+      ]),
+    ])
   }
 
   return (

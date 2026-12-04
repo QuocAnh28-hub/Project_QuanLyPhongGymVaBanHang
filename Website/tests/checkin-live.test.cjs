@@ -99,6 +99,7 @@ function screen() {
       }
       if (name === '../services/members') {
         return {
+          exportCsv() {},
           formatDate: (v) => String(v || '—'),
           memberCode: (id) => `HV${String(id).padStart(5, '0')}`,
           statusLabel: (v) => (v === 'CHECKED_IN' ? 'Đang tập' : String(v || '')),

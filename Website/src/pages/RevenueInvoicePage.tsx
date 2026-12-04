@@ -54,19 +54,39 @@ export default function RevenueInvoicePage() {
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [page, setPage] = useState(1),
+    [loading, setLoading] = useState(true),
+    [version, setVersion] = useState(0),
     [error, setError] = useState('')
   const canConfirm = selected?.TrangThai === 'PENDING' && (
     (selected.Loai === 'SHOP' && !!selected.DonHangID) ||
     (selected.Loai === 'PACKAGE' && !!selected.DangKyID)
   )
   useEffect(() => {
-    getPayments()
-      .then((rows) => {
+    const controller = new AbortController()
+    let active = true
+    void Promise.resolve().then(async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const rows = await getPayments(controller.signal)
+        if (!active) return
         setItems(rows)
-        setSelected(rows[0])
-      })
-      .catch((e) => setError(e.message))
-  }, [])
+        setSelected((current) =>
+          current ? rows.find((r) => r.ThanhToanID === current.ThanhToanID) || rows[0] : rows[0]
+        )
+      } catch (e) {
+        if (active && !controller.signal.aborted) {
+          setError(e instanceof Error ? e.message : 'Không thể tải dữ liệu thanh toán.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [version])
   const shown = useMemo(
     () =>
       items.filter(
@@ -180,7 +200,15 @@ export default function RevenueInvoicePage() {
           </label>
         </div>
       </div>
-      {error && <p className="empty">{error}</p>}
+      {loading && <p className="empty" role="status">Đang tải dữ liệu thanh toán…</p>}
+      {error && (
+        <div className="empty" role="alert">
+          {error}{' '}
+          <button type="button" onClick={() => setVersion((v) => v + 1)}>
+            Thử lại
+          </button>
+        </div>
+      )}
       <div className="commerce-split finance-split">
         <section className="commerce-card">
           <header className="panel-heading">

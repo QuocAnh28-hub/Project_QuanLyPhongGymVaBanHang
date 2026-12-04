@@ -5,12 +5,14 @@ const CheckinController = require('../controllers/checkin.controller');
 const FaceCheckinController = require('../controllers/face-checkin.controller');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
-router.get('/', CheckinController.getAll);
+const staffOrAdmin = requireRole('ADMIN', 'STAFF');
+
+router.get('/', staffOrAdmin, CheckinController.getAll);
 router.get('/crowding', CheckinController.getCrowding);
-router.get('/admin/today', CheckinController.getAdminToday);
-router.get('/admin/occupancy', requireRole('ADMIN', 'STAFF'), CheckinController.getTodayOccupancy);
-router.get('/admin/history', CheckinController.getAdminHistory);
-router.get('/admin/members', CheckinController.searchAdminMembers);
+router.get('/admin/today', staffOrAdmin, CheckinController.getAdminToday);
+router.get('/admin/occupancy', staffOrAdmin, CheckinController.getTodayOccupancy);
+router.get('/admin/history', staffOrAdmin, CheckinController.getAdminHistory);
+router.get('/admin/members', staffOrAdmin, CheckinController.searchAdminMembers);
 router.get('/admin/face/settings', requireRole('ADMIN', 'STAFF'), FaceCheckinController.getSettings);
 router.put('/admin/face/settings', requireRole('ADMIN', 'STAFF'), FaceCheckinController.updateSettings);
 router.get('/admin/face/members', requireRole('ADMIN', 'STAFF'), FaceCheckinController.listMembers);
@@ -27,7 +29,7 @@ router.post('/token', CheckinController.createToken);
 // app.js permits the legacy /scan path through; authenticate it here.
 router.post('/scan', requireAuth, requireRole('ADMIN', 'STAFF'), CheckinController.scan);
 router.get('/history/account/:TaiKhoanID', CheckinController.getHistoryByAccount);
-router.post('/:CheckInID/checkout', CheckinController.checkout);
-router.get('/:CheckInID', CheckinController.getById);
+router.post('/:CheckInID/checkout', staffOrAdmin, CheckinController.checkout);
+router.get('/:CheckInID', staffOrAdmin, CheckinController.getById);
 
 module.exports = router;

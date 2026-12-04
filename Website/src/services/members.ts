@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { adminFetch } from './auth'
+import { apiRequest } from './api'
 
 export type Member = {
   HoiVienID: number
@@ -84,15 +84,7 @@ export const money = (value: number) =>
   new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + ' đ'
 export const memberCode = (id: number) => `HV${String(id).padStart(5, '0')}`
 export async function getApi<T>(path: string, signal: AbortSignal): Promise<T> {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-  const response = await adminFetch(`${base}/${path}`, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-  })
-  if (!response.ok)
-    throw new Error(
-      `Không thể tải dữ liệu (${response.status}). Vui lòng thử lại.`
-    )
-  return response.json()
+  return apiRequest<T>(path, { signal })
 }
 export function useMemberData<T>(loader: (signal: AbortSignal) => Promise<T>) {
   const [data, setData] = useState<T | null>(null)
@@ -133,38 +125,20 @@ export function useMemberData<T>(loader: (signal: AbortSignal) => Promise<T>) {
 export const loadMembers = (signal: AbortSignal) =>
   getApi<Member[]>('hoivien', signal)
 export async function loadRelated(id: number, signal: AbortSignal) {
-  const results = await Promise.allSettled([
-    getApi<Registration[]>('dangkygoitap', signal),
-    getApi<Checkin[]>('checkin', signal),
-    getApi<Order[]>('donhang', signal),
-    getApi<Booking[]>('thuept', signal),
-    getApi<{ GoiTapID: number; TenGoi: string }[]>('goitap', signal),
-  ])
-  const own = <T extends { HoiVienID: number }>(
-    result: PromiseSettledResult<T[]>
-  ) =>
-    result.status === 'fulfilled'
-      ? result.value.filter((row) => Number(row.HoiVienID) === Number(id))
-      : []
+  const related = await getApi<{
+    registrations: Registration[]
+    checkins: Checkin[]
+    orders: Order[]
+    bookings: Booking[]
+    packages: { GoiTapID: number; TenGoi: string }[]
+  }>(`hoivien/${id}/related`, signal)
   return {
-    registrations: own(results[0]),
-    checkins: own(results[1]),
-    orders: own(results[2]),
-    bookings: own(results[3]),
-    packages: results[4].status === 'fulfilled' ? results[4].value : [],
-    warnings: results.flatMap((result, i) =>
-      result.status === 'rejected'
-        ? [
-            [
-              'đăng ký gói',
-              'check-in',
-              'đơn hàng',
-              'đặt lịch PT',
-              'tên gói tập',
-            ][i],
-          ]
-        : []
-    ),
+    registrations: Array.isArray(related?.registrations) ? related.registrations : [],
+    checkins: Array.isArray(related?.checkins) ? related.checkins : [],
+    orders: Array.isArray(related?.orders) ? related.orders : [],
+    bookings: Array.isArray(related?.bookings) ? related.bookings : [],
+    packages: Array.isArray(related?.packages) ? related.packages : [],
+    warnings: [] as string[],
   }
 }
 export function exportCsv(filename: string, rows: (string | number)[][]) {

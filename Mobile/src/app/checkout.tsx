@@ -56,7 +56,17 @@ export default function CheckoutScreen() {
         if (!accountId) return;
         // Resolve a request whose response was lost before permitting a new order.
         const saved = await readLocal(checkoutStorageKey(accountId));
-        const draft: CheckoutInput | null = saved ? JSON.parse(saved) : null;
+        let draft: CheckoutInput | null = null;
+        if (saved) {
+          try {
+            draft = JSON.parse(saved) as CheckoutInput;
+          } catch {
+            await writeLocal(checkoutStorageKey(accountId), null).catch(
+              () => {}
+            );
+            draft = null;
+          }
+        }
         if (draft) {
           const existing = await findCheckoutOrder(accountId, draft.requestKey);
           if (!active()) return;
@@ -331,7 +341,43 @@ export default function CheckoutScreen() {
                   title="Kiểm tra lại giỏ hàng / sửa thông tin"
                   secondary
                   disabled={saving}
-                  onPress={() => setReload((n) => n + 1)}
+                  onPress={() => {
+                    void (async () => {
+                      if (!accountId || saving || busy.current) return;
+                      if (attempt) {
+                        setSaving(true);
+                        setError('');
+                        try {
+                          const existing = await findCheckoutOrder(
+                            accountId,
+                            attempt.requestKey
+                          );
+                          await writeLocal(
+                            checkoutStorageKey(accountId),
+                            null
+                          ).catch(() => {});
+                          if (existing) {
+                            router.replace({
+                              pathname: '/order-payment',
+                              params: { orderId: existing.DonHangID },
+                            });
+                            return;
+                          }
+                          setAttempt(null);
+                        } catch (e) {
+                          setError(
+                            e instanceof Error
+                              ? e.message
+                              : 'Không kiểm tra được đơn hàng đang chờ.'
+                          );
+                          return;
+                        } finally {
+                          setSaving(false);
+                        }
+                      }
+                      setReload((n) => n + 1);
+                    })();
+                  }}
                 />
               )}
             </>

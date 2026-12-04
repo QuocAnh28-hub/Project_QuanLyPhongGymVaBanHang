@@ -55,6 +55,32 @@ Hoivien.updateProfileByAccount = (accountId, fields, callback) => {
   });
 };
 
+Hoivien.getRelatedById = async (HoiVienID) => {
+  const pool = db.promise();
+  const [members] = await pool.query('SELECT `HoiVienID` FROM `hoivien` WHERE `HoiVienID` = ? LIMIT 1', [HoiVienID]);
+  if (!members.length) return null;
+  const [[registrations], [checkins], [orders], [bookings], [packages]] = await Promise.all([
+    pool.query(
+      'SELECT `DangKyID`, `GoiTapID`, `HoiVienID`, `NgayDangKy`, `NgayBatDau`, `NgayKetThuc`, `TrangThai`, `GiaThanhToan` FROM `dangkygoitap` WHERE `HoiVienID` = ? ORDER BY `DangKyID` DESC',
+      [HoiVienID],
+    ),
+    pool.query(
+      'SELECT `CheckInID`, `HoiVienID`, `ThoiGianCheckIn`, `ThoiGianCheckOut`, `TrangThai`, `PhuongThuc` FROM `checkin` WHERE `HoiVienID` = ? ORDER BY `CheckInID` DESC',
+      [HoiVienID],
+    ),
+    pool.query(
+      'SELECT `DonHangID`, `HoiVienID`, `NgayDat`, `TongTien`, `TrangThai` FROM `donhang` WHERE `HoiVienID` = ? ORDER BY `DonHangID` DESC',
+      [HoiVienID],
+    ),
+    pool.query(
+      'SELECT `ThuePTID`, `HoiVienID`, `PTID`, `LichPTID`, `NgayDat`, `GiaThue`, `TrangThai` FROM `thuept` WHERE `HoiVienID` = ? ORDER BY `ThuePTID` DESC',
+      [HoiVienID],
+    ),
+    pool.query('SELECT `GoiTapID`, `TenGoi` FROM `goitap`'),
+  ]);
+  return { registrations, checkins, orders, bookings, packages };
+};
+
 Hoivien.insert = (hoivien, callback) => {
   const sqlString = "INSERT INTO `hoivien` SET ?";
   db.query(sqlString, hoivien, (err, res) => {

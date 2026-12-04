@@ -1,5 +1,5 @@
 -- Upgrade databases created before warehouse stock tracking.
--- Run CREATE first. Add shopcheckout.KhoID only if the column is missing.
+-- Safe and idempotent on repeated execution.
 CREATE TABLE IF NOT EXISTS tonkho (
   KhoID INT NOT NULL,
   SanPhamID INT NOT NULL,
@@ -13,13 +13,32 @@ CREATE TABLE IF NOT EXISTS tonkho (
 );
 
 -- Nullable because historical orders do not record their fulfillment warehouse.
-ALTER TABLE shopcheckout
-  ADD COLUMN KhoID INT NULL,
-  ADD CONSTRAINT FK_ShopCheckout_Kho FOREIGN KEY (KhoID) REFERENCES kho(KhoID)
-    ON DELETE RESTRICT ON UPDATE CASCADE;
+SET @shopcheckout_kho_col_sql = IF(
+  EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'shopcheckout' AND COLUMN_NAME = 'KhoID'
+  ),
+  'SELECT 1',
+  'ALTER TABLE shopcheckout ADD COLUMN KhoID INT NULL AFTER HoiVienID'
+);
+PREPARE shopcheckout_kho_col_stmt FROM @shopcheckout_kho_col_sql;
+EXECUTE shopcheckout_kho_col_stmt;
+DEALLOCATE PREPARE shopcheckout_kho_col_stmt;
+
+SET @shopcheckout_kho_fk_sql = IF(
+  EXISTS (
+    SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'shopcheckout'
+      AND COLUMN_NAME = 'KhoID' AND REFERENCED_TABLE_NAME = 'kho'
+  ),
+  'SELECT 1',
+  'ALTER TABLE shopcheckout ADD CONSTRAINT FK_ShopCheckout_Kho FOREIGN KEY (KhoID) REFERENCES kho(KhoID) ON DELETE RESTRICT ON UPDATE CASCADE'
+);
+PREPARE shopcheckout_kho_fk_stmt FROM @shopcheckout_kho_fk_sql;
+EXECUTE shopcheckout_kho_fk_stmt;
+DEALLOCATE PREPARE shopcheckout_kho_fk_stmt;
 
 -- Only initialize previously untracked rows; never overwrite current stock.
--- Historical sales with an unknown warehouse require a later stock reconciliation.
 INSERT INTO tonkho (KhoID, SanPhamID, SoLuongTon)
 SELECT p.KhoID, c.SanPhamID, SUM(c.SoLuong)
 FROM phieunhap p

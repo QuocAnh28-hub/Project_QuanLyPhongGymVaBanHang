@@ -1,9 +1,18 @@
 import { authenticatedFetch, baseUrl } from '@/lib/account-api';
-import type { PaymentMethod } from '@/lib/membership';
 import type { ActivationMode } from '@/lib/membership-api';
 
+export type PaymentMethod = 'vietqr' | 'card' | 'wallet' | 'pos';
 export type BackendPaymentMethod = 'TIEN_MAT' | 'CHUYEN_KHOAN' | 'THE';
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+
+export type PackageTransfer = {
+  bankBin: string;
+  accountNo: string;
+  accountName: string;
+  amount: string;
+  content: string;
+  qrPayload: string;
+};
 
 export type PackagePayment = {
   ThanhToanID: number;
@@ -22,6 +31,7 @@ export type PackagePayment = {
   TrangThaiThanhToan: PaymentStatus;
   TrangThaiDangKy: 'PENDING' | 'ACTIVE' | 'EXPIRED' | 'CANCELLED';
   ActivationMode: ActivationMode;
+  transfer?: PackageTransfer | null;
 };
 
 type PackagePaymentSummary = Pick<

@@ -1,8 +1,10 @@
 CREATE DATABASE IF NOT EXISTS gym_management
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
 
 USE gym_management;
 
-CREATE TABLE TaiKhoan (
+CREATE TABLE IF NOT EXISTS taikhoan (
     TaiKhoanID INT AUTO_INCREMENT PRIMARY KEY,
     Email VARCHAR(100) NOT NULL UNIQUE,
     MatKhau VARCHAR(255) NOT NULL,
@@ -11,7 +13,7 @@ CREATE TABLE TaiKhoan (
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE HoiVien (
+CREATE TABLE IF NOT EXISTS hoivien (
     HoiVienID INT AUTO_INCREMENT PRIMARY KEY,
     TaiKhoanID INT NOT NULL UNIQUE,
     HoTen VARCHAR(100) NOT NULL,
@@ -29,12 +31,12 @@ CREATE TABLE HoiVien (
 
     CONSTRAINT FK_HoiVien_TaiKhoan
         FOREIGN KEY (TaiKhoanID)
-        REFERENCES TaiKhoan(TaiKhoanID)
+        REFERENCES taikhoan(TaiKhoanID)
         ON DELETE CASCADE
         ON UPDATE CASCADE
 );
 
-CREATE TABLE NhanVien (
+CREATE TABLE IF NOT EXISTS nhanvien (
     NhanVienID INT AUTO_INCREMENT PRIMARY KEY,
     TaiKhoanID INT NOT NULL UNIQUE,
     HoTen VARCHAR(100) NOT NULL,
@@ -48,12 +50,12 @@ CREATE TABLE NhanVien (
 
     CONSTRAINT FK_NhanVien_TaiKhoan
         FOREIGN KEY (TaiKhoanID)
-        REFERENCES TaiKhoan(TaiKhoanID)
+        REFERENCES taikhoan(TaiKhoanID)
         ON DELETE CASCADE
         ON UPDATE CASCADE
 );
 
-CREATE TABLE GoiTap (
+CREATE TABLE IF NOT EXISTS goitap (
     GoiTapID INT AUTO_INCREMENT PRIMARY KEY,
     TenGoi VARCHAR(100) NOT NULL,
     MoTa TEXT NULL,
@@ -63,62 +65,163 @@ CREATE TABLE GoiTap (
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE DangKyGoiTap (
+CREATE TABLE IF NOT EXISTS GoiTapThoiHan (
+    GoiTapThoiHanID INT AUTO_INCREMENT PRIMARY KEY,
+    GoiTapID INT NOT NULL,
+    SoThang INT NOT NULL,
+    ThangTang INT NOT NULL DEFAULT 0,
+    GiaGoc DECIMAL(15,2) NOT NULL DEFAULT 0,
+    GiaBan DECIMAL(15,2) NOT NULL DEFAULT 0,
+    TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+
+    CONSTRAINT FK_GoiTapThoiHan_GoiTap
+        FOREIGN KEY (GoiTapID)
+        REFERENCES goitap(GoiTapID)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+
+    CONSTRAINT UQ_GoiTap_ThoiHan
+        UNIQUE (GoiTapID, SoThang)
+);
+
+CREATE TABLE IF NOT EXISTS QuyenLoiGoiTap (
+    QuyenLoiID INT AUTO_INCREMENT PRIMARY KEY,
+    GoiTapID INT NOT NULL,
+    MaQuyenLoi VARCHAR(50) NOT NULL,
+    TenQuyenLoi VARCHAR(150) NOT NULL,
+    MoTa VARCHAR(500) NULL,
+    SoLuong INT NULL,
+    ThuTu INT NOT NULL DEFAULT 0,
+    TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+
+    CONSTRAINT FK_QuyenLoiGoiTap_GoiTap
+        FOREIGN KEY (GoiTapID)
+        REFERENCES goitap(GoiTapID)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+
+    CONSTRAINT UQ_GoiTap_QuyenLoi
+        UNIQUE (GoiTapID, MaQuyenLoi)
+);
+
+CREATE TABLE IF NOT EXISTS dangkygoitap (
     DangKyID INT AUTO_INCREMENT PRIMARY KEY,
     HoiVienID INT NOT NULL,
     GoiTapID INT NOT NULL,
+    GoiTapThoiHanID INT NOT NULL,
     NgayDangKy DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     NgayBatDau DATE NOT NULL,
     NgayKetThuc DATE NOT NULL,
     GiaThanhToan DECIMAL(15,2) NOT NULL DEFAULT 0,
-    TrangThai ENUM('PENDING', 'ACTIVE', 'EXPIRED', 'CANCELLED') 
+    TrangThai ENUM('PENDING', 'ACTIVE', 'EXPIRED', 'CANCELLED')
         NOT NULL DEFAULT 'PENDING',
 
     CONSTRAINT FK_DangKyGoiTap_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_DangKyGoiTap_GoiTap
         FOREIGN KEY (GoiTapID)
-        REFERENCES GoiTap(GoiTapID)
+        REFERENCES goitap(GoiTapID)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT FK_DangKyGoiTap_GoiTapThoiHan
+        FOREIGN KEY (GoiTapThoiHanID)
+        REFERENCES GoiTapThoiHan(GoiTapThoiHanID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE MaQR (
+CREATE TABLE IF NOT EXISTS maqr (
     MaQRID INT AUTO_INCREMENT PRIMARY KEY,
     MaCode VARCHAR(255) NOT NULL UNIQUE,
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     NgayHetHan DATETIME NULL,
-    TrangThai ENUM('ACTIVE', 'INACTIVE', 'EXPIRED') 
+    TrangThai ENUM('ACTIVE', 'INACTIVE', 'EXPIRED')
         NOT NULL DEFAULT 'ACTIVE'
 );
 
-CREATE TABLE CheckIn (
+CREATE TABLE IF NOT EXISTS checkin (
     CheckInID INT AUTO_INCREMENT PRIMARY KEY,
     HoiVienID INT NOT NULL,
-    MaQRID INT NOT NULL,
+    MaQRID INT NULL,
     ThoiGianCheckIn DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ThoiGianCheckOut DATETIME NULL,
-    TrangThai ENUM('CHECKED_IN', 'CHECKED_OUT') 
+    TrangThai ENUM('CHECKED_IN', 'CHECKED_OUT')
         NOT NULL DEFAULT 'CHECKED_IN',
+    PhuongThuc VARCHAR(20) NOT NULL DEFAULT 'QR',
 
     CONSTRAINT FK_CheckIn_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
-    CONSTRAINT FK_CheckIn_MaQR
+    CONSTRAINT FK_CheckIn_MaQR_History
         FOREIGN KEY (MaQRID)
-        REFERENCES MaQR(MaQRID)
-        ON DELETE RESTRICT
+        REFERENCES maqr(MaQRID)
+        ON DELETE SET NULL
         ON UPDATE CASCADE
 );
 
-CREATE TABLE PT (
+CREATE TABLE IF NOT EXISTS cauhinhcheckin (
+    ConfigID TINYINT PRIMARY KEY,
+    FaceMode ENUM('OFF', 'FACE_VERIFY', 'FACE_AUTO') NOT NULL DEFAULT 'OFF',
+    QrEnabled TINYINT(1) NOT NULL DEFAULT 1,
+    SimilarityThreshold DECIMAL(5,2) NOT NULL DEFAULT 70.00,
+    DistanceThreshold DECIMAL(6,4) NOT NULL DEFAULT 0.5500,
+    AutoCapture TINYINT(1) NOT NULL DEFAULT 1,
+    RequiredStableHits INT NOT NULL DEFAULT 2,
+    CooldownSeconds INT NOT NULL DEFAULT 5,
+    UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+INSERT IGNORE INTO cauhinhcheckin
+    (ConfigID, FaceMode, QrEnabled, SimilarityThreshold, DistanceThreshold, AutoCapture, RequiredStableHits, CooldownSeconds)
+VALUES
+    (1, 'OFF', 1, 70.00, 0.5500, 1, 2, 5);
+
+CREATE TABLE IF NOT EXISTS hoivienkhuonmat (
+    HoiVienID INT PRIMARY KEY,
+    EmbeddingJson LONGTEXT NOT NULL,
+    AnhNguon VARCHAR(255) NULL,
+    UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT FK_HoiVienKhuonMat_HoiVien
+        FOREIGN KEY (HoiVienID)
+        REFERENCES hoivien(HoiVienID)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS nhatkynhandien (
+    LogID INT AUTO_INCREMENT PRIMARY KEY,
+    HoiVienID INT NULL,
+    KetQua ENUM('SUCCESS', 'REJECTED') NOT NULL,
+    DoTuongDong DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+    KhoangCach DECIMAL(6,4) NOT NULL DEFAULT 1.0000,
+    LyDo VARCHAR(255) NOT NULL,
+    CheDo VARCHAR(30) NOT NULL DEFAULT 'FACE_VERIFY',
+    ThoiGian DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX IX_NhatKyNhanDien_ThoiGian (ThoiGian),
+
+    CONSTRAINT FK_NhatKyNhanDien_HoiVien
+        FOREIGN KEY (HoiVienID)
+        REFERENCES hoivien(HoiVienID)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS demkhachngay (
+    Ngay DATE PRIMARY KEY,
+    SoKhachRa INT NOT NULL DEFAULT 0,
+    UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS pt (
     PTID INT AUTO_INCREMENT PRIMARY KEY,
     HoTen VARCHAR(100) NOT NULL,
     NgaySinh DATE NULL,
@@ -132,60 +235,75 @@ CREATE TABLE PT (
     TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE'
 );
 
-CREATE TABLE LichPT (
+CREATE TABLE IF NOT EXISTS lichpt (
     LichPTID INT AUTO_INCREMENT PRIMARY KEY,
     PTID INT NOT NULL,
     NgayLam DATE NOT NULL,
     GioBatDau TIME NOT NULL,
     GioKetThuc TIME NOT NULL,
-    TrangThai ENUM('AVAILABLE', 'BOOKED', 'OFF') 
+    TrangThai ENUM('AVAILABLE', 'BOOKED', 'OFF')
         NOT NULL DEFAULT 'AVAILABLE',
 
     CONSTRAINT FK_LichPT_PT
         FOREIGN KEY (PTID)
-        REFERENCES PT(PTID)
+        REFERENCES pt(PTID)
         ON DELETE CASCADE
         ON UPDATE CASCADE
 );
 
-CREATE TABLE ThuePT (
+CREATE TABLE IF NOT EXISTS thuept (
     ThuePTID INT AUTO_INCREMENT PRIMARY KEY,
     HoiVienID INT NOT NULL,
     PTID INT NOT NULL,
     LichPTID INT NOT NULL,
     NgayDat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     GiaThue DECIMAL(15,2) NOT NULL DEFAULT 0,
-    TrangThai ENUM('PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED') 
+    TrangThai ENUM('PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED')
         NOT NULL DEFAULT 'PENDING',
     GhiChu VARCHAR(500) NULL,
 
     CONSTRAINT FK_ThuePT_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ThuePT_PT
         FOREIGN KEY (PTID)
-        REFERENCES PT(PTID)
+        REFERENCES pt(PTID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ThuePT_LichPT
         FOREIGN KEY (LichPTID)
-        REFERENCES LichPT(LichPTID)
+        REFERENCES lichpt(LichPTID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE DanhMuc (
-    DanhMucID INT AUTO_INCREMENT PRIMARY KEY,
-    TenDanhMuc VARCHAR(100) NOT NULL,
+CREATE TABLE IF NOT EXISTS kho (
+    KhoID INT AUTO_INCREMENT PRIMARY KEY,
+    TenKho VARCHAR(100) NOT NULL,
+    DiaChi VARCHAR(255) NULL,
     MoTa TEXT NULL,
     TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE'
 );
 
-CREATE TABLE SanPham (
+CREATE TABLE IF NOT EXISTS danhmuc (
+    DanhMucID INT AUTO_INCREMENT PRIMARY KEY,
+    TenDanhMuc VARCHAR(100) NOT NULL,
+    MoTa TEXT NULL,
+    KhoID INT NULL,
+    TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+
+    CONSTRAINT FK_DanhMuc_Kho
+        FOREIGN KEY (KhoID)
+        REFERENCES kho(KhoID)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sanpham (
     SanPhamID INT AUTO_INCREMENT PRIMARY KEY,
     DanhMucID INT NOT NULL,
     TenSanPham VARCHAR(150) NOT NULL,
@@ -193,17 +311,37 @@ CREATE TABLE SanPham (
     GiaBan DECIMAL(15,2) NOT NULL DEFAULT 0,
     DonViTinh VARCHAR(30) NOT NULL DEFAULT 'Cái',
     HinhAnh VARCHAR(255) NULL,
-    TrangThai ENUM('ACTIVE', 'INACTIVE', 'OUT_OF_STOCK') 
+    TrangThai ENUM('ACTIVE', 'INACTIVE', 'OUT_OF_STOCK')
         NOT NULL DEFAULT 'ACTIVE',
 
     CONSTRAINT FK_SanPham_DanhMuc
         FOREIGN KEY (DanhMucID)
-        REFERENCES DanhMuc(DanhMucID)
+        REFERENCES danhmuc(DanhMucID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE GioHang (
+CREATE TABLE IF NOT EXISTS tonkho (
+    KhoID INT NOT NULL,
+    SanPhamID INT NOT NULL,
+    SoLuongTon INT NOT NULL DEFAULT 0,
+    NgayCapNhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (KhoID, SanPhamID),
+
+    CONSTRAINT FK_TonKho_Kho
+        FOREIGN KEY (KhoID)
+        REFERENCES kho(KhoID)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT FK_TonKho_SanPham
+        FOREIGN KEY (SanPhamID)
+        REFERENCES sanpham(SanPhamID)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS giohang (
     GioHangID INT AUTO_INCREMENT PRIMARY KEY,
     HoiVienID INT NOT NULL UNIQUE,
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -211,12 +349,12 @@ CREATE TABLE GioHang (
 
     CONSTRAINT FK_GioHang_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE CASCADE
         ON UPDATE CASCADE
 );
 
-CREATE TABLE ChiTietGioHang (
+CREATE TABLE IF NOT EXISTS chitietgiohang (
     ChiTietGioHangID INT AUTO_INCREMENT PRIMARY KEY,
     GioHangID INT NOT NULL,
     SanPhamID INT NOT NULL,
@@ -224,13 +362,13 @@ CREATE TABLE ChiTietGioHang (
 
     CONSTRAINT FK_ChiTietGioHang_GioHang
         FOREIGN KEY (GioHangID)
-        REFERENCES GioHang(GioHangID)
+        REFERENCES giohang(GioHangID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ChiTietGioHang_SanPham
         FOREIGN KEY (SanPhamID)
-        REFERENCES SanPham(SanPhamID)
+        REFERENCES sanpham(SanPhamID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
@@ -238,7 +376,7 @@ CREATE TABLE ChiTietGioHang (
         UNIQUE (GioHangID, SanPhamID)
 );
 
-CREATE TABLE DonHang (
+CREATE TABLE IF NOT EXISTS donhang (
     DonHangID INT AUTO_INCREMENT PRIMARY KEY,
     HoiVienID INT NOT NULL,
     NgayDat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -255,64 +393,63 @@ CREATE TABLE DonHang (
 
     CONSTRAINT FK_DonHang_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE ChiTietDonHang (
+CREATE TABLE IF NOT EXISTS chitietdonhang (
     ChiTietDonHangID INT AUTO_INCREMENT PRIMARY KEY,
     DonHangID INT NOT NULL,
     SanPhamID INT NOT NULL,
+    KhoID INT NULL,
     SoLuong INT NOT NULL,
     DonGia DECIMAL(15,2) NOT NULL,
     ThanhTien DECIMAL(15,2) NOT NULL,
 
     CONSTRAINT FK_ChiTietDonHang_DonHang
         FOREIGN KEY (DonHangID)
-        REFERENCES DonHang(DonHangID)
+        REFERENCES donhang(DonHangID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ChiTietDonHang_SanPham
         FOREIGN KEY (SanPhamID)
-        REFERENCES SanPham(SanPhamID)
+        REFERENCES sanpham(SanPhamID)
         ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT FK_ChiTietDonHang_Kho
+        FOREIGN KEY (KhoID)
+        REFERENCES kho(KhoID)
+        ON DELETE SET NULL
         ON UPDATE CASCADE
 );
 
-CREATE TABLE Kho (
-    KhoID INT AUTO_INCREMENT PRIMARY KEY,
-    TenKho VARCHAR(100) NOT NULL,
-    DiaChi VARCHAR(255) NULL,
-    MoTa TEXT NULL,
-    TrangThai ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE'
-);
-
-CREATE TABLE PhieuNhap (
+CREATE TABLE IF NOT EXISTS phieunhap (
     PhieuNhapID INT AUTO_INCREMENT PRIMARY KEY,
     KhoID INT NOT NULL,
     NhanVienID INT NOT NULL,
     NgayNhap DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     TongTien DECIMAL(15,2) NOT NULL DEFAULT 0,
     GhiChu VARCHAR(500) NULL,
-    TrangThai ENUM('PENDING', 'COMPLETED', 'CANCELLED') 
+    TrangThai ENUM('PENDING', 'COMPLETED', 'CANCELLED')
         NOT NULL DEFAULT 'PENDING',
 
     CONSTRAINT FK_PhieuNhap_Kho
         FOREIGN KEY (KhoID)
-        REFERENCES Kho(KhoID)
+        REFERENCES kho(KhoID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_PhieuNhap_NhanVien
         FOREIGN KEY (NhanVienID)
-        REFERENCES NhanVien(NhanVienID)
+        REFERENCES nhanvien(NhanVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE ChiTietPhieuNhap (
+CREATE TABLE IF NOT EXISTS chitietphieunhap (
     ChiTietPhieuNhapID INT AUTO_INCREMENT PRIMARY KEY,
     PhieuNhapID INT NOT NULL,
     SanPhamID INT NOT NULL,
@@ -322,18 +459,18 @@ CREATE TABLE ChiTietPhieuNhap (
 
     CONSTRAINT FK_ChiTietPhieuNhap_PhieuNhap
         FOREIGN KEY (PhieuNhapID)
-        REFERENCES PhieuNhap(PhieuNhapID)
+        REFERENCES phieunhap(PhieuNhapID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ChiTietPhieuNhap_SanPham
         FOREIGN KEY (SanPhamID)
-        REFERENCES SanPham(SanPhamID)
+        REFERENCES sanpham(SanPhamID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 
-CREATE TABLE ThanhToan (
+CREATE TABLE IF NOT EXISTS thanhtoan (
     ThanhToanID INT AUTO_INCREMENT PRIMARY KEY,
     DangKyID INT NULL,
     HoiVienID INT NOT NULL,
@@ -346,29 +483,29 @@ CREATE TABLE ThanhToan (
     ) NOT NULL,
     NgayThanhToan DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     NoiDung VARCHAR(255) NULL,
-    TrangThai ENUM('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED') 
+    TrangThai ENUM('PENDING', 'SUCCESS', 'FAILED', 'CANCELLED')
         NOT NULL DEFAULT 'PENDING',
 
     CONSTRAINT FK_ThanhToan_HoiVien
         FOREIGN KEY (HoiVienID)
-        REFERENCES HoiVien(HoiVienID)
+        REFERENCES hoivien(HoiVienID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ThanhToan_DangKyGoiTap
         FOREIGN KEY (DangKyID)
-        REFERENCES DangKyGoiTap(DangKyID)
+        REFERENCES dangkygoitap(DangKyID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ThanhToan_NhanVien
         FOREIGN KEY (NhanVienID)
-        REFERENCES NhanVien(NhanVienID)
+        REFERENCES nhanvien(NhanVienID)
         ON DELETE SET NULL
         ON UPDATE CASCADE
 );
 
-CREATE TABLE HoaDon (
+CREATE TABLE IF NOT EXISTS hoadon (
     HoaDonID INT AUTO_INCREMENT PRIMARY KEY,
     ThanhToanID INT NOT NULL UNIQUE,
     NhanVienID INT NULL,
@@ -378,18 +515,50 @@ CREATE TABLE HoaDon (
 
     CONSTRAINT FK_HoaDon_ThanhToan
         FOREIGN KEY (ThanhToanID)
-        REFERENCES ThanhToan(ThanhToanID)
+        REFERENCES thanhtoan(ThanhToanID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_HoaDon_NhanVien
         FOREIGN KEY (NhanVienID)
-        REFERENCES NhanVien(NhanVienID)
+        REFERENCES nhanvien(NhanVienID)
         ON DELETE SET NULL
         ON UPDATE CASCADE
 );
 
-CREATE TABLE KhuyenMai (
+CREATE TABLE IF NOT EXISTS shopcheckout (
+    DonHangID INT NOT NULL PRIMARY KEY,
+    ThanhToanID INT NOT NULL UNIQUE,
+    HoiVienID INT NOT NULL,
+    KhoID INT NULL,
+    RequestKey VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    RequestHash CHAR(64) NOT NULL,
+    TenNguoiNhan VARCHAR(100) NOT NULL,
+    SoDienThoai VARCHAR(20) NOT NULL,
+    CachNhan ENUM('PICKUP', 'DELIVERY') NOT NULL,
+    PhiVanChuyen DECIMAL(15,2) NOT NULL DEFAULT 0,
+    UNIQUE KEY UQ_ShopCheckout_Request (HoiVienID, RequestKey),
+
+    CONSTRAINT FK_ShopCheckout_Order
+        FOREIGN KEY (DonHangID)
+        REFERENCES donhang(DonHangID),
+
+    CONSTRAINT FK_ShopCheckout_Payment
+        FOREIGN KEY (ThanhToanID)
+        REFERENCES thanhtoan(ThanhToanID),
+
+    CONSTRAINT FK_ShopCheckout_Member
+        FOREIGN KEY (HoiVienID)
+        REFERENCES hoivien(HoiVienID),
+
+    CONSTRAINT FK_ShopCheckout_Kho
+        FOREIGN KEY (KhoID)
+        REFERENCES kho(KhoID)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS khuyenmai (
     KhuyenMaiID INT AUTO_INCREMENT PRIMARY KEY,
     MaKhuyenMai VARCHAR(50) NOT NULL UNIQUE,
     TenKhuyenMai VARCHAR(150) NOT NULL,
@@ -398,11 +567,11 @@ CREATE TABLE KhuyenMai (
     NgayBatDau DATETIME NOT NULL,
     NgayKetThuc DATETIME NOT NULL,
     DieuKien TEXT NULL,
-    TrangThai ENUM('ACTIVE', 'INACTIVE', 'EXPIRED') 
+    TrangThai ENUM('ACTIVE', 'INACTIVE', 'EXPIRED')
         NOT NULL DEFAULT 'ACTIVE'
 );
 
-CREATE TABLE ApDungKhuyenMaiDonHang (
+CREATE TABLE IF NOT EXISTS apdungkhuyenmaidonhang (
     ApDungKhuyenMaiID INT AUTO_INCREMENT PRIMARY KEY,
     KhuyenMaiID INT NOT NULL,
     DonHangID INT NOT NULL,
@@ -411,13 +580,13 @@ CREATE TABLE ApDungKhuyenMaiDonHang (
 
     CONSTRAINT FK_ADKM_DonHang_KhuyenMai
         FOREIGN KEY (KhuyenMaiID)
-        REFERENCES KhuyenMai(KhuyenMaiID)
+        REFERENCES khuyenmai(KhuyenMaiID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ADKM_DonHang_DonHang
         FOREIGN KEY (DonHangID)
-        REFERENCES DonHang(DonHangID)
+        REFERENCES donhang(DonHangID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
@@ -425,7 +594,7 @@ CREATE TABLE ApDungKhuyenMaiDonHang (
         UNIQUE (KhuyenMaiID, DonHangID)
 );
 
-CREATE TABLE ApDungKhuyenMaiGoiTap (
+CREATE TABLE IF NOT EXISTS apdungkhuyenmaigoitap (
     ApDungKhuyenMaiID INT AUTO_INCREMENT PRIMARY KEY,
     KhuyenMaiID INT NOT NULL,
     DangKyID INT NOT NULL,
@@ -434,13 +603,13 @@ CREATE TABLE ApDungKhuyenMaiGoiTap (
 
     CONSTRAINT FK_ADKM_GoiTap_KhuyenMai
         FOREIGN KEY (KhuyenMaiID)
-        REFERENCES KhuyenMai(KhuyenMaiID)
+        REFERENCES khuyenmai(KhuyenMaiID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ADKM_GoiTap_DangKy
         FOREIGN KEY (DangKyID)
-        REFERENCES DangKyGoiTap(DangKyID)
+        REFERENCES dangkygoitap(DangKyID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
@@ -448,7 +617,7 @@ CREATE TABLE ApDungKhuyenMaiGoiTap (
         UNIQUE (KhuyenMaiID, DangKyID)
 );
 
-CREATE TABLE ApDungKhuyenMaiPT (
+CREATE TABLE IF NOT EXISTS apdungkhuyenmaipt (
     ApDungKhuyenMaiID INT AUTO_INCREMENT PRIMARY KEY,
     KhuyenMaiID INT NOT NULL,
     ThuePTID INT NOT NULL,
@@ -457,13 +626,13 @@ CREATE TABLE ApDungKhuyenMaiPT (
 
     CONSTRAINT FK_ADKM_PT_KhuyenMai
         FOREIGN KEY (KhuyenMaiID)
-        REFERENCES KhuyenMai(KhuyenMaiID)
+        REFERENCES khuyenmai(KhuyenMaiID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
     CONSTRAINT FK_ADKM_PT_ThuePT
         FOREIGN KEY (ThuePTID)
-        REFERENCES ThuePT(ThuePTID)
+        REFERENCES thuept(ThuePTID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
@@ -471,7 +640,7 @@ CREATE TABLE ApDungKhuyenMaiPT (
         UNIQUE (KhuyenMaiID, ThuePTID)
 );
 
-CREATE TABLE ThongBao (
+CREATE TABLE IF NOT EXISTS thongbao (
     ThongBaoID BIGINT AUTO_INCREMENT PRIMARY KEY,
     TaiKhoanID INT NOT NULL,
     Loai VARCHAR(50) NOT NULL,
@@ -484,11 +653,14 @@ CREATE TABLE ThongBao (
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     NgayDoc DATETIME NULL,
     INDEX IX_ThongBao_TaiKhoan_NgayTao (TaiKhoanID, NgayTao),
-    CONSTRAINT FK_ThongBao_TaiKhoan FOREIGN KEY (TaiKhoanID)
-        REFERENCES TaiKhoan(TaiKhoanID) ON DELETE CASCADE
+
+    CONSTRAINT FK_ThongBao_TaiKhoan
+        FOREIGN KEY (TaiKhoanID)
+        REFERENCES taikhoan(TaiKhoanID)
+        ON DELETE CASCADE
 );
 
-CREATE TABLE CaiDatThongBao (
+CREATE TABLE IF NOT EXISTS caidatthongbao (
     TaiKhoanID INT PRIMARY KEY,
     PushEnabled BOOLEAN NOT NULL DEFAULT FALSE,
     EmailEnabled BOOLEAN NOT NULL DEFAULT TRUE,
@@ -497,23 +669,26 @@ CREATE TABLE CaiDatThongBao (
     PromotionEnabled BOOLEAN NOT NULL DEFAULT TRUE,
     TransactionEnabled BOOLEAN NOT NULL DEFAULT TRUE,
     SystemEnabled BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT FK_CaiDatThongBao_TaiKhoan FOREIGN KEY (TaiKhoanID)
-        REFERENCES TaiKhoan(TaiKhoanID) ON DELETE CASCADE
+
+    CONSTRAINT FK_CaiDatThongBao_TaiKhoan
+        FOREIGN KEY (TaiKhoanID)
+        REFERENCES taikhoan(TaiKhoanID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS maytap (
-  MayTapID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  MaMay VARCHAR(60) NOT NULL UNIQUE,
-  TenMay VARCHAR(150) NOT NULL,
-  NhomMay ENUM('CARDIO','STRENGTH','MULTI') NOT NULL DEFAULT 'STRENGTH',
-  NhomCo VARCHAR(200) NOT NULL DEFAULT '',
-  MoTa TEXT NOT NULL,
-  HinhAnh VARCHAR(255) NULL,
-  SoLuong INT NOT NULL DEFAULT 1,
-  ViTri VARCHAR(150) NOT NULL DEFAULT '',
-  TrangThai ENUM('ACTIVE','MAINTENANCE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
-  NgayTao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  NgayCapNhat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_maytap_status_group (TrangThai, NhomMay),
-  CONSTRAINT chk_maytap_quantity CHECK (SoLuong >= 1)
+    MayTapID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    MaMay VARCHAR(60) NOT NULL UNIQUE,
+    TenMay VARCHAR(150) NOT NULL,
+    NhomMay ENUM('CARDIO', 'STRENGTH', 'MULTI') NOT NULL DEFAULT 'STRENGTH',
+    NhomCo VARCHAR(200) NOT NULL DEFAULT '',
+    MoTa TEXT NOT NULL,
+    HinhAnh VARCHAR(255) NULL,
+    SoLuong INT NOT NULL DEFAULT 1,
+    ViTri VARCHAR(150) NOT NULL DEFAULT '',
+    TrangThai ENUM('ACTIVE', 'MAINTENANCE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+    NgayTao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    NgayCapNhat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_maytap_status_group (TrangThai, NhomMay),
+    CONSTRAINT chk_maytap_quantity CHECK (SoLuong >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

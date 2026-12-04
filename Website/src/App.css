@@ -327,7 +327,7 @@
   gap: 16px;
   margin-bottom: 20px;
 }
-.catalog-page .modal > header h2 {
+.catalog-page .modal > header :is(h1, h2) {
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
@@ -335,7 +335,7 @@
 .catalog-page .modal > header button {
   flex-shrink: 0;
 }
-.catalog-page .modal h2 {
+.catalog-page .modal :is(h1, h2) {
   font-size: 20px;
 }
 .catalog-form fieldset {
@@ -8079,6 +8079,18 @@ select {
     backdrop-filter: blur(4px);
   }
 
+  dialog.modal:modal {
+    margin: auto;
+    overscroll-behavior: contain;
+  }
+
+  dialog.modal::backdrop {
+    background: #000b;
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
   .modal {
     width: min(680px, 100%);
     max-height: calc(100dvh - 40px);
@@ -8088,6 +8100,7 @@ select {
     border: 1px solid #ffffff18;
     border-radius: 14px;
     background: var(--low);
+    color: var(--text);
     box-shadow: 0 20px 70px #000;
   }
 
@@ -8103,7 +8116,7 @@ select {
     margin-bottom: 18px;
   }
 
-  .modal h2 {
+  .modal :is(h1, h2) {
     min-width: 0;
     overflow-wrap: anywhere;
     margin: 0;
@@ -9356,7 +9369,7 @@ select {
   article h2,
   article h3,
   .contract-detail h2,
-  .modal h2 {
+  .modal :is(h1, h2) {
     font-family: var(--font-heading);
     font-weight: 600;
     line-height: 1.3;
@@ -11675,7 +11688,7 @@ input[type='range'] {
   box-shadow: 0 24px 80px rgba(0,0,0,.5);
 }
 .promotions-admin-page .modal > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.promotions-admin-page .modal > header h2 { min-width: 0; margin: 0; font: 700 22px/1.3 var(--font-heading); }
+.promotions-admin-page .modal > header :is(h1, h2) { min-width: 0; margin: 0; font: 700 22px/1.3 var(--font-heading); }
 .promotions-admin-page .modal > header button {
   display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px;
   padding: 0; border: 1px solid var(--qa-border); border-radius: 9px;
@@ -11717,7 +11730,7 @@ input[type='range'] {
 @media (max-width: 600px) {
   .promotions-admin-page .modal-backdrop { padding: 12px; }
   .promotions-admin-page .modal { padding: 18px 14px; max-height: calc(100dvh - 24px); border-radius: 12px; }
-  .promotions-admin-page .modal > header h2 { font-size: 20px; }
+  .promotions-admin-page .modal > header :is(h1, h2) { font-size: 20px; }
   .promotions-admin-page .promotion-form-body > fieldset { padding: 12px; }
   .promotions-admin-page .member-pagination,
   .finance-admin-page .member-pagination,

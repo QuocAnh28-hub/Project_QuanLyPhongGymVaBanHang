@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import {
   canAccessPage,
   clearSession,
@@ -10,26 +10,27 @@ import {
 import Header from './components/Header'
 import Navigation from './components/Navigation'
 import Login from './pages/Login'
-import MemberList from './pages/MemberList'
-import MemberDetail from './pages/MemberDetail'
-import ActivityHistory from './pages/ActivityHistory'
-import Promotions from './pages/Promotions'
-import Reports from './pages/Reports'
-import Employees from './pages/Employees'
-import PackagesPage from './pages/PackagesPage'
-import RegistrationsPage from './pages/RegistrationsPage'
-import EquipmentPage from './pages/EquipmentPage'
-import CheckInLivePage from './pages/CheckInLivePage'
-import CheckInHistoryPage from './pages/CheckInHistoryPage'
-import CheckInQrPage from './pages/CheckInQrPage'
-import TrainerPages from './pages/TrainerPages'
-import CatalogPage from './pages/CatalogPage'
-import ShopOrdersPage from './pages/ShopOrdersPage'
-import WarehousePages from './pages/WarehousePages'
-import RevenueInvoicePage from './pages/RevenueInvoicePage'
-import DashboardPage from './pages/DashboardPage'
 import type { Member } from './services/members'
 import './App.css'
+
+const MemberList = lazy(() => import('./pages/MemberList'))
+const MemberDetail = lazy(() => import('./pages/MemberDetail'))
+const ActivityHistory = lazy(() => import('./pages/ActivityHistory'))
+const Promotions = lazy(() => import('./pages/Promotions'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Employees = lazy(() => import('./pages/Employees'))
+const PackagesPage = lazy(() => import('./pages/PackagesPage'))
+const RegistrationsPage = lazy(() => import('./pages/RegistrationsPage'))
+const EquipmentPage = lazy(() => import('./pages/EquipmentPage'))
+const CheckInLivePage = lazy(() => import('./pages/CheckInLivePage'))
+const CheckInHistoryPage = lazy(() => import('./pages/CheckInHistoryPage'))
+const CheckInQrPage = lazy(() => import('./pages/CheckInQrPage'))
+const TrainerPages = lazy(() => import('./pages/TrainerPages'))
+const CatalogPage = lazy(() => import('./pages/CatalogPage'))
+const ShopOrdersPage = lazy(() => import('./pages/ShopOrdersPage'))
+const WarehousePages = lazy(() => import('./pages/WarehousePages'))
+const RevenueInvoicePage = lazy(() => import('./pages/RevenueInvoicePage'))
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
 
 function App() {
   const [activePage, setActivePage] = useState('Dashboard')
@@ -156,58 +157,60 @@ function App() {
       />
       <section className="workspace">
         <Header account={session.account} />
-        {currentPage === 'Nhân viên' ? (
-          <Employees />
-        ) : currentPage === 'Báo cáo thống kê' ? (
-          <Reports />
-        ) : currentPage === 'Khuyến mãi' ? (
-          <Promotions />
-        ) : currentPage === 'Hội viên' ? (
-          selectedMember ? (
-            showActivityHistory ? (
-              <ActivityHistory
-                member={selectedMember}
-                onBack={() => setShowActivityHistory(false)}
-              />
+        <Suspense fallback={<p className="empty" role="status">Đang tải màn hình…</p>}>
+          {currentPage === 'Nhân viên' ? (
+            <Employees />
+          ) : currentPage === 'Báo cáo thống kê' ? (
+            <Reports />
+          ) : currentPage === 'Khuyến mãi' ? (
+            <Promotions />
+          ) : currentPage === 'Hội viên' ? (
+            selectedMember ? (
+              showActivityHistory ? (
+                <ActivityHistory
+                  member={selectedMember}
+                  onBack={() => setShowActivityHistory(false)}
+                />
+              ) : (
+                <MemberDetail
+                  member={selectedMember}
+                  onBack={() => setSelectedMember(null)}
+                  onActivityHistory={() => setShowActivityHistory(true)}
+                />
+              )
             ) : (
-              <MemberDetail
-                member={selectedMember}
-                onBack={() => setSelectedMember(null)}
-                onActivityHistory={() => setShowActivityHistory(true)}
-              />
+              <MemberList onSelectMember={setSelectedMember} />
             )
+          ) : currentModule ? (
+            <div className="module-content">
+              {currentModule.tabs.length > 0 && (
+                <nav className="module-tabs" aria-label={`Trang ${currentPage}`}>
+                  {currentModule.tabs.map((label, index) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className={moduleTab === index ? 'active' : ''}
+                      onClick={() => setModuleTab(index)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              {currentModule.pages[moduleTab]}
+            </div>
           ) : (
-            <MemberList onSelectMember={setSelectedMember} />
-          )
-        ) : currentModule ? (
-          <div className="module-content">
-            {currentModule.tabs.length > 0 && (
-              <nav className="module-tabs" aria-label={`Trang ${currentPage}`}>
-                {currentModule.tabs.map((label, index) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={moduleTab === index ? 'active' : ''}
-                    onClick={() => setModuleTab(index)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </nav>
-            )}
-            {currentModule.pages[moduleTab]}
-          </div>
-        ) : (
-          <DashboardPage
-            onNavigate={(page, tab = 0) => {
-              if (!canAccessPage(session.account.VaiTro, page)) return
-              setActivePage(page)
-              setModuleTab(tab)
-              setSelectedMember(null)
-              setShowActivityHistory(false)
-            }}
-          />
-        )}
+            <DashboardPage
+              onNavigate={(page, tab = 0) => {
+                if (!canAccessPage(session.account.VaiTro, page)) return
+                setActivePage(page)
+                setModuleTab(tab)
+                setSelectedMember(null)
+                setShowActivityHistory(false)
+              }}
+            />
+          )}
+        </Suspense>
       </section>
     </main>
   )

@@ -144,7 +144,7 @@ export default function OrdersScreen() {
       )}
       <ShopButton
         title="Tiếp tục mua sắm"
-        onPress={() => router.replace('/product')}
+        onPress={() => router.replace('/(tabs)/product')}
       />
     </ShopPage>
   );

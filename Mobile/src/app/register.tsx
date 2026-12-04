@@ -4,11 +4,9 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   AuthButton,
-  AuthDivider,
   AuthField,
   AuthLink,
   AuthScreen,
-  SocialButtons,
 } from '@/components/auth-ui';
 import { AuthColors as C } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -88,6 +86,7 @@ export default function Register() {
         phone: form.phone.trim(),
         email: form.email.trim(),
         password: form.password,
+        fitnessGoal: goalsSelected.length ? goalsSelected.join(', ') : undefined,
       });
       if (error) setMessage(error);
       else setSuccess(true);
@@ -201,15 +200,17 @@ export default function Register() {
       />
       <View style={s.sectionRow}>
         <Text style={s.sectionTitle}>MỤC TIÊU TẬP LUYỆN CHÍNH</Text>
-        <Text style={s.hint}>Chưa hỗ trợ lưu</Text>
+        <Text style={s.hint}>Tùy chọn (có thể chọn nhiều)</Text>
       </View>
       <View style={s.goals}>
         {goals.map((goal) => {
           const selected = goalsSelected.includes(goal.title);
           return (
             <Pressable
-              disabled
+              disabled={submitting || success}
               key={goal.title}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected }}
               style={[s.goal, selected && s.goalSelected]}
               onPress={() =>
                 setGoalsSelected((old) =>
@@ -271,8 +272,6 @@ export default function Register() {
         onPress={success ? () => router.replace('/login') : handleRegister}
         disabled={submitting}
       />
-      <AuthDivider title="HOẶC ĐĂNG KÝ NHANH" />
-      <SocialButtons />
       <View style={s.community}>
         <Ionicons name="trophy-outline" size={26} color={C.lime} />
         <View>

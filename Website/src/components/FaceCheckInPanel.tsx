@@ -183,6 +183,13 @@ export default function FaceCheckInPanel({
   const [qrPreview, setQrPreview] = useState<CheckInPreview | null>(null)
   const [qrCheckedInMember, setQrCheckedInMember] = useState<CheckInPreview | null>(null)
 
+  const onCheckInSuccessRef = useRef(onCheckInSuccess)
+  const onSummaryChangeRef = useRef(onSummaryChange)
+  useEffect(() => {
+    onCheckInSuccessRef.current = onCheckInSuccess
+    onSummaryChangeRef.current = onSummaryChange
+  }, [onCheckInSuccess, onSummaryChange])
+
   const loadData = useCallback(async () => {
     try {
       const [nextOverview, nextMembers] = await Promise.all([
@@ -192,7 +199,7 @@ export default function FaceCheckInPanel({
       setOverview(nextOverview)
       setDraftSettings((current) => current || nextOverview.settings)
       setMembers(nextMembers)
-      onSummaryChange?.({
+      onSummaryChangeRef.current?.({
         mode: nextOverview.settings.FaceMode,
         qrEnabled: nextOverview.settings.QrEnabled,
         enrolledCount: nextOverview.stats.enrolledCount,
@@ -202,7 +209,7 @@ export default function FaceCheckInPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải cấu hình nhận diện khuôn mặt.')
     }
-  }, [onSummaryChange])
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -212,7 +219,7 @@ export default function FaceCheckInPanel({
         setOverview(nextOverview)
         setDraftSettings((current) => current || nextOverview.settings)
         setMembers(nextMembers)
-        onSummaryChange?.({
+        onSummaryChangeRef.current?.({
           mode: nextOverview.settings.FaceMode,
           qrEnabled: nextOverview.settings.QrEnabled,
           enrolledCount: nextOverview.stats.enrolledCount,
@@ -236,9 +243,10 @@ export default function FaceCheckInPanel({
     return () => {
       active = false
     }
-  }, [onSummaryChange])
+  }, [])
 
   const settings = overview?.settings
+  const cameraActive = Boolean(cameraOpen && settings && settings.FaceMode !== 'OFF')
 
   const saveSettings = async (override?: Partial<FaceSettings>) => {
     const base = draftSettings || settings
@@ -416,10 +424,19 @@ export default function FaceCheckInPanel({
 
   // Open / close main monitoring camera
   useEffect(() => {
-    if (!cameraOpen || settings?.FaceMode === 'OFF') return
+    if (!cameraActive) return
 
     let mounted = true
     let stream: MediaStream | null = null
+    const videoEl = videoRef.current
+
+    const stopStream = () => {
+      stream?.getTracks().forEach((track) => track.stop())
+      stream = null
+      if (videoEl) {
+        videoEl.srcObject = null
+      }
+    }
 
     const init = async () => {
       try {
@@ -428,26 +445,30 @@ export default function FaceCheckInPanel({
           reportProgress: false,
           refreshAfter: true,
         }).catch(() => undefined)
-        const [media] = await Promise.all([
+        const [mediaResult, modelsResult] = await Promise.allSettled([
           navigator.mediaDevices.getUserMedia({
             video: { width: 1280, height: 720, facingMode: 'user' },
             audio: false,
           }),
-          loadFaceModels().then(() => {
-            if (mounted) setModelsReady(true)
-          }),
+          loadFaceModels(),
         ])
+        if (mediaResult.status === 'fulfilled') {
+          stream = mediaResult.value
+        }
         if (!mounted) {
-          media.getTracks().forEach((track) => track.stop())
+          stopStream()
           return
         }
-        stream = media
-        if (videoRef.current) {
-          videoRef.current.srcObject = media
+        if (mediaResult.status === 'rejected') throw mediaResult.reason
+        if (modelsResult.status === 'rejected') throw modelsResult.reason
+        setModelsReady(true)
+        if (videoRef.current && stream) {
+          videoRef.current.srcObject = stream
           await videoRef.current.play().catch(() => undefined)
           if (mounted) setCameraReady(true)
         }
       } catch (err) {
+        stopStream()
         if (!mounted) return
         const message = err instanceof Error ? err.message : String(err)
         setCameraError(
@@ -462,13 +483,13 @@ export default function FaceCheckInPanel({
 
     return () => {
       mounted = false
-      stream?.getTracks().forEach((track) => track.stop())
+      stopStream()
       setCameraReady(false)
       setLiveFaces([])
       setStableHits(0)
       stableHitsRef.current = 0
     }
-  }, [cameraOpen, settings?.FaceMode])
+  }, [cameraActive])
 
   const captureAndRecognize = useCallback(async () => {
     const video = videoRef.current
@@ -504,12 +525,10 @@ export default function FaceCheckInPanel({
       }
 
       setCapturedFaces(extracted.boxes)
-      // Luôn đồng bộ những hội viên mới đổi Avatar trước khi đối chiếu
-      await syncAvatarMembers({ resyncAll: false, reportProgress: false, refreshAfter: false })
       const result = await recognizeFace(extracted.descriptor)
       setScanResult(result)
       if (result.checkedIn) {
-        onCheckInSuccess()
+        onCheckInSuccessRef.current()
       }
       await loadData()
     } catch (err) {
@@ -522,11 +541,11 @@ export default function FaceCheckInPanel({
       processingRef.current = false
       setProcessingFrame(false)
     }
-  }, [loadData, onCheckInSuccess, settings?.CooldownSeconds, syncAvatarMembers])
+  }, [loadData, settings?.CooldownSeconds])
 
   // Live face box detection & optional auto-capture loop
   useEffect(() => {
-    if (!cameraOpen || !cameraReady || !modelsReady || settings?.FaceMode === 'OFF') return
+    if (!cameraActive || !cameraReady || !modelsReady) return
     let active = true
     let timer: number | null = null
 
@@ -567,10 +586,9 @@ export default function FaceCheckInPanel({
       if (timer !== null) window.clearTimeout(timer)
     }
   }, [
-    cameraOpen,
+    cameraActive,
     cameraReady,
     modelsReady,
-    settings?.FaceMode,
     settings?.AutoCapture,
     settings?.RequiredStableHits,
     scanResult?.requiresConfirmation,
@@ -599,7 +617,7 @@ export default function FaceCheckInPanel({
             }
           : null
       )
-      onCheckInSuccess()
+      onCheckInSuccessRef.current()
       await loadData()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xác nhận Check-In.')
@@ -629,7 +647,7 @@ export default function FaceCheckInPanel({
           setQrNotice(`${result.message}: ${preview.HoTen} (HV-${preview.HoiVienID}).`)
           setQrCheckedInMember(preview)
           setQrCode('')
-          onCheckInSuccess()
+          onCheckInSuccessRef.current()
         } else {
           setQrPreview(preview)
         }
@@ -640,7 +658,7 @@ export default function FaceCheckInPanel({
         setQrBusy(false)
       }
     },
-    [onCheckInSuccess, qrAutoConfirm]
+    [qrAutoConfirm]
   )
 
   const submitQrLookup = (event: FormEvent<HTMLFormElement>) => {
@@ -665,7 +683,7 @@ export default function FaceCheckInPanel({
       setQrCheckedInMember(confirmedMember)
       setQrPreview(null)
       setQrCode('')
-      onCheckInSuccess()
+      onCheckInSuccessRef.current()
     } catch (err) {
       setQrError(err instanceof Error ? err.message : 'Không thể xác nhận Check-In QR.')
     } finally {

@@ -2,7 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import BackendImage from '@/components/backend-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getPTDetail, type ApiPT } from '@/lib/pt-api';
@@ -47,7 +54,7 @@ export default function PTDetailScreen() {
   const displayError = validId ? error : 'PTID không hợp lệ.';
 
   const back = () =>
-    router.canGoBack() ? router.back() : router.replace('/pt');
+    router.canGoBack() ? router.back() : router.replace('/(tabs)/pt');
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.header}>
@@ -58,8 +65,8 @@ export default function PTDetailScreen() {
         <View style={s.icon} />
       </View>
       <ScrollView contentContainerStyle={s.content}>
-        {trainer === undefined ? (
-          <Text style={s.center}>Đang tải thông tin PT...</Text>
+        {validId && trainer === undefined ? (
+          <ActivityIndicator style={{ marginTop: 18 }} color="#d9ff00" />
         ) : null}
         {!trainer && displayError ? (
           <Text style={s.error}>{displayError}</Text>

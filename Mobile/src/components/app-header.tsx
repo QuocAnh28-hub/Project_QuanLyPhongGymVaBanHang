@@ -10,18 +10,19 @@ export default function Header() {
   const [unread, setUnread] = useState(0);
   useFocusEffect(
     useCallback(() => {
-      if (!user?.accountId) return;
+      const accountId = user?.accountId;
+      if (!accountId) {
+        setUnread(0);
+        return;
+      }
       let live = true;
-      const refresh = () => {
-        getNotifications(user.accountId!)
-          .then((rows) => {
-            if (live) setUnread(rows.filter((row) => !row.NgayDoc).length);
-          })
-          .catch(() => {
-            if (live) setUnread(0);
-          });
-      };
-      refresh();
+      getNotifications(accountId)
+        .then((rows) => {
+          if (live) setUnread(rows.filter((row) => !row.NgayDoc).length);
+        })
+        .catch(() => {
+          if (live) setUnread(0);
+        });
       return () => {
         live = false;
       };
@@ -42,7 +43,7 @@ export default function Header() {
       <View style={styles.headerActions}>
         <Pressable
           style={styles.bell}
-          onPress={() => router.push('/notifications' as never)}
+          onPress={() => router.push('/notifications')}
           accessibilityRole="button"
           accessibilityLabel={`Thông báo, ${user ? unread : 0} chưa đọc`}
         >

@@ -85,20 +85,40 @@ export default function Reports() {
   const [from, setFrom] = useState(initial[0]), [to, setTo] = useState(initial[1])
   const [activePreset, setActivePreset] = useState<'today' | 'previousMonth' | 'month' | null>('previousMonth')
   const [data, setData] = useState<Report>(), [error, setError] = useState(''), [loading, setLoading] = useState(true)
+  const invalidRange = !from || !to || from > to
+  const rangeError = invalidRange
+    ? 'Vui lòng chọn khoảng ngày hợp lệ. Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'
+    : ''
+  const visibleError = rangeError || error
+  const visibleLoading = !invalidRange && loading
+
   useEffect(() => {
+    if (invalidRange) return
+    const controller = new AbortController()
     let active = true
-    if (!from || !to || from > to) {
-      setError('Vui lòng chọn khoảng ngày hợp lệ. Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.')
-      setLoading(false)
-      return
+    void Promise.resolve().then(async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const value = await getReport(from, to, controller.signal)
+        if (active) setData(value)
+      } catch (failure) {
+        if (active && !controller.signal.aborted) {
+          setError(
+            failure instanceof Error
+              ? failure.message
+              : 'Không thể tải báo cáo. Vui lòng thử lại.'
+          )
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    })
+    return () => {
+      active = false
+      controller.abort()
     }
-    setLoading(true)
-    setError('')
-    getReport(from, to).then(value => { if (active) setData(value) })
-      .catch(failure => { if (active) setError(failure.message || 'Không thể tải báo cáo. Vui lòng thử lại.') })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [from, to])
+  }, [from, to, invalidRange])
   const preset = (kind: 'today' | 'previousMonth' | 'month') => {
     const now = new Date()
     const [a, b] = kind === 'today' ? [ymd(now), ymd(now)] : kind === 'previousMonth' ? previousMonth(now) : [ymd(new Date(now.getFullYear(), now.getMonth(), 1)), ymd(now)]
@@ -111,8 +131,8 @@ export default function Reports() {
       <div className="rp-date-inputs"><label>Từ ngày<input type="date" value={from} onChange={event => { setActivePreset(null); setFrom(event.target.value) }} /></label><span aria-hidden="true">→</span><label>Đến ngày<input type="date" value={to} onChange={event => { setActivePreset(null); setTo(event.target.value) }} /></label></div>
       <span className="rp-filter-note">Tự cập nhật khi chọn ngày</span>
     </section>
-    {error && <div className="rp-message rp-error" role="alert">{error}</div>}
-    {loading && <div className="rp-message" role="status"><span className="rp-loading-dot" />Đang tải báo cáo…</div>}
+    {visibleError && <div className="rp-message rp-error" role="alert">{visibleError}</div>}
+    {visibleLoading && <div className="rp-message" role="status"><span className="rp-loading-dot" />Đang tải báo cáo…</div>}
     {data && !loading && !error && <>
       <div className="rp-overview-label"><h2>Phòng gym trong tầm mắt</h2><span>{dateLabel(data.range.from)} — {dateLabel(data.range.to)} · Doanh thu đã thanh toán</span></div>
       <section className="rp-kpis" aria-label="Chỉ số tổng quan">

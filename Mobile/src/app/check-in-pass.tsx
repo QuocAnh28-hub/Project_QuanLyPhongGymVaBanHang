@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,7 +19,9 @@ import { useAuth } from '@/context/AuthContext';
 import {
   CheckInApiError,
   createCheckInToken,
+  getGymCrowding,
   type CheckInQrToken,
+  type GymCrowding,
 } from '@/lib/check-in-api';
 
 const C = {
@@ -33,57 +37,92 @@ const C = {
 };
 const club = {
   ...homeClubs[0],
-  address: 'Tầng 3, 72 Lê Thánh Tôn & 45A Lý Tự Trọng, Q.1, TP.HCM',
   gate: 'SẴN SÀNG QUÉT',
-  capacity: 38,
 };
 
 export default function CheckInPassScreen() {
   const { user } = useAuth();
   const accountId = user?.accountId;
   const { width } = useWindowDimensions();
-  const [token, setToken] = useState<CheckInQrToken | null>();
+  const [token, setToken] = useState<
+    (CheckInQrToken & { deadlineMs: number }) | null
+  >();
+  const [crowding, setCrowding] = useState<GymCrowding | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const mountedRef = useRef(true);
+  const requestingRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const requestToken = useCallback(async () => {
+    if (requestingRef.current) return;
     if (!accountId) {
       setToken(null);
       setError('Không tìm thấy tài khoản đăng nhập.');
+      setRefreshing(false);
       return;
     }
+    requestingRef.current = true;
     try {
-      const next = await createCheckInToken(accountId);
-      setToken(next);
-      setSeconds(next.expiresIn);
+      const [next, liveCrowding] = await Promise.all([
+        createCheckInToken(accountId),
+        getGymCrowding().catch(() => null),
+      ]);
+      if (!mountedRef.current) return;
+      if (liveCrowding) setCrowding(liveCrowding);
+      const parsedServerRemaining = Number.isFinite(Date.parse(next.expiresAt))
+        ? Math.ceil((Date.parse(next.expiresAt) - Date.now()) / 1000)
+        : 0;
+      const ttlSeconds = Math.max(
+        1,
+        Number(next.expiresIn) || parsedServerRemaining || 45
+      );
+      setToken({ ...next, deadlineMs: Date.now() + ttlSeconds * 1000 });
+      setSeconds(ttlSeconds);
       setError('');
     } catch (loadError) {
+      if (!mountedRef.current) return;
       setToken(null);
       setError(
         loadError instanceof CheckInApiError
           ? loadError.message
           : 'Không thể tải mã QR check-in.'
       );
+    } finally {
+      requestingRef.current = false;
+      if (mountedRef.current) setRefreshing(false);
     }
   }, [accountId]);
 
   useFocusEffect(
     useCallback(() => {
-      requestToken();
+      let focused = true;
+      void (async () => {
+        if (focused) await requestToken();
+      })();
+      return () => {
+        focused = false;
+      };
     }, [requestToken])
   );
 
   useEffect(() => {
     if (!token) return;
+    const deadlineMs = token.deadlineMs;
     const tick = () => {
-      const remaining = Math.max(
-        0,
-        Math.ceil((new Date(token.expiresAt).getTime() - Date.now()) / 1000)
-      );
+      const remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
       setSeconds(remaining);
       if (!remaining) {
         setToken(null);
-        requestToken();
+        void requestToken();
       }
     };
     tick();
@@ -101,7 +140,7 @@ export default function CheckInPassScreen() {
     .join('')
     .toUpperCase();
   const back = () =>
-    router.canGoBack() ? router.back() : router.replace('/profile');
+    router.canGoBack() ? router.back() : router.replace('/(tabs)/profile');
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.top}>
@@ -114,6 +153,16 @@ export default function CheckInPassScreen() {
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={C.lime}
+            onRefresh={() => {
+              setRefreshing(true);
+              void requestToken();
+            }}
+          />
+        }
       >
         <View style={s.heading}>
           <Pressable
@@ -187,13 +236,20 @@ export default function CheckInPassScreen() {
             />
             <Status
               icon="speedometer-outline"
-              label="MẬT ĐỘ TẬP"
-              value={`${club.capacity}% (Vắng)`}
+              label="MẬT ĐỘ HIỆN TẠI"
+              value={
+                crowding
+                  ? `${crowding.currentCount} người đang tập`
+                  : 'Đang cập nhật...'
+              }
             />
           </View>
         </View>
         {token === undefined ? (
-          <Text style={s.center}>Đang tải thẻ hội viên...</Text>
+          <View style={{ paddingVertical: 28, alignItems: 'center', gap: 10 }}>
+            <ActivityIndicator color={C.lime} />
+            <Text style={s.center}>Đang tải thẻ hội viên...</Text>
+          </View>
         ) : !token ? (
           <View style={s.empty}>
             <Ionicons name="lock-closed-outline" color={C.lime} size={34} />

@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+*.tmp
+~$*
+*.bak
+.DS_Store
+Mobile/.expo/
+Mobile/dist/
+Website/dist/

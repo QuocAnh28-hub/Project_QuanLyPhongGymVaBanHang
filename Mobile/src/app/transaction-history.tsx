@@ -1,6 +1,14 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { getTransactionHistory, type Transaction } from '@/lib/transaction-api';
@@ -26,11 +34,19 @@ export default function TransactionHistoryScreen() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [error, setError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const reloadRef = useRef<() => void>(() => {});
   useFocusEffect(
     useCallback(() => {
       let live = true;
-      if (user?.accountId)
-        getTransactionHistory(user.accountId)
+      const accountId = user?.accountId;
+      const fetchRows = () => {
+        if (!accountId) {
+          setRows([]);
+          setRefreshing(false);
+          return;
+        }
+        getTransactionHistory(accountId)
           .then((items) => {
             if (live) {
               setRows(items);
@@ -39,17 +55,41 @@ export default function TransactionHistoryScreen() {
           })
           .catch(() => {
             if (live) setError('Không tải được lịch sử giao dịch.');
+          })
+          .finally(() => {
+            if (live) setRefreshing(false);
           });
-      else setRows([]);
+      };
+      reloadRef.current = fetchRows;
+      fetchRows();
       return () => {
         live = false;
+        reloadRef.current = () => {};
       };
-    }, [user?.accountId])
+    }, [user])
   );
   return (
     <SafeAreaView style={s.safe}>
-      <ScrollView contentContainerStyle={s.content}>
-        <Pressable onPress={() => router.back()}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor="#d9ff00"
+            onRefresh={() => {
+              setRefreshing(true);
+              reloadRef.current();
+            }}
+          />
+        }
+      >
+        <Pressable
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace('/(tabs)/profile')
+          }
+        >
           <Text style={s.back}>‹ QUAY LẠI</Text>
         </Pressable>
         <Text style={s.title}>LỊCH SỬ GIAO DỊCH</Text>
@@ -71,9 +111,20 @@ export default function TransactionHistoryScreen() {
           ))}
         </View>
         {error ? (
-          <Text style={s.muted}>{error}</Text>
+          <Pressable
+            onPress={() => {
+              setError('');
+              setRows(null);
+              reloadRef.current();
+            }}
+          >
+            <Text style={s.muted}>{error} · Chạm để thử lại</Text>
+          </Pressable>
         ) : rows === null ? (
-          <Text style={s.muted}>Đang tải...</Text>
+          <View style={{ paddingVertical: 20, alignItems: 'center', gap: 8 }}>
+            <ActivityIndicator color="#d9ff00" />
+            <Text style={s.muted}>Đang tải...</Text>
+          </View>
         ) : rows.filter((row) => filter === 'ALL' || row.type === filter)
             .length === 0 ? (
           <Text style={s.muted}>Chưa có giao dịch.</Text>

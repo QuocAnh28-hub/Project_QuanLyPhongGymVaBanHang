@@ -1,22 +1,5 @@
 const Dangkygoitap = require('../models/dangkygoitap.model');
-
-function positiveInteger(value) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function isValidYmd(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
-
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
-}
+const { positiveInteger, isValidYmdDate, sendDbError } = require('../common/controller-helpers');
 
 function localDate(date) {
   return [
@@ -57,7 +40,8 @@ const DangkygoitapController = {
   renew: (req, res) => {
     const id = positiveInteger(req.params.DangKyID);
     if (!id) return res.status(400).json({ message: 'DangKyID không hợp lệ' });
-    Dangkygoitap.renew(id, (err, result) => {
+    const authAccountId = req.auth?.VaiTro === 'CUSTOMER' ? Number(req.auth.TaiKhoanID) : null;
+    Dangkygoitap.renew({ registrationId: id, authAccountId }, (err, result) => {
       if (err) return res.status(err.status || 500).json({ message: err.message || 'Không thể gia hạn', code: err.code, ...(err.data && { data: err.data }) });
       res.status(201).json({ message: 'Đã tạo đăng ký gia hạn chờ thanh toán', data: result });
     });
@@ -88,14 +72,9 @@ const DangkygoitapController = {
       : res.json(result));
   },
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Dangkygoitap.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
       res.json(result);
     });
   },
@@ -122,15 +101,11 @@ const DangkygoitapController = {
   },
 
   getById: (req, res) => {
-    const id = req.params.DangKyID;
+    const id = positiveInteger(req.params.DangKyID);
+    if (!id) return res.status(400).json({ message: 'DangKyID không hợp lệ' });
 
     Dangkygoitap.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -161,7 +136,7 @@ const DangkygoitapController = {
     if (!GoiTapThoiHanID) {
       return res.status(400).json({ message: 'GoiTapThoiHanID không hợp lệ' });
     }
-    if (!isValidYmd(NgayBatDau)) {
+    if (!isValidYmdDate(NgayBatDau)) {
       return res.status(400).json({ message: 'NgayBatDau không hợp lệ' });
     }
     if (!['QUEUE_AFTER_CURRENT', 'REPLACE_NOW'].includes(ActivationMode)) {
@@ -208,60 +183,11 @@ const DangkygoitapController = {
     );
   },
 
-  create: (req, res) => {
-    const data = req.body;
+  create: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng POST /dangkygoitap/register' }),
 
-    Dangkygoitap.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
+  update: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ cập nhật trực tiếp đăng ký gói tập' }),
 
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
-  },
-
-  update: (req, res) => {
-    const id = req.params.DangKyID;
-    const data = req.body;
-
-    Dangkygoitap.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Cập nhật thành công',
-        data: result
-      });
-    });
-  },
-
-  delete: (req, res) => {
-    const id = req.params.DangKyID;
-
-    Dangkygoitap.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
-  }
+  delete: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ xóa trực tiếp đăng ký gói tập' })
 
 };
 

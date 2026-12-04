@@ -3,15 +3,18 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  Image,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthColors as C } from '@/constants/theme';
 import { formatVND } from '@/lib/package-logic';
@@ -29,6 +32,7 @@ export default function PackagePaymentScreen() {
   const [loadedPayment, setPayment] = useState<PackagePayment | null>();
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [reportedPaid, setReportedPaid] = useState(false);
   const order = loadedPayment?.ThanhToanID === id ? loadedPayment : undefined;
   const success =
@@ -41,9 +45,17 @@ export default function PackagePaymentScreen() {
   async function copy(value: string, message: string) {
     try {
       await Clipboard.setStringAsync(value);
-      Alert.alert(message);
+      if (Platform.OS === 'web' && typeof globalThis.alert === 'function') {
+        globalThis.alert(message);
+      } else {
+        Alert.alert('Đã sao chép', message);
+      }
     } catch {
-      Alert.alert('Không thể sao chép', 'Vui lòng thử lại.');
+      if (Platform.OS === 'web' && typeof globalThis.alert === 'function') {
+        globalThis.alert('Không thể sao chép. Vui lòng thử lại.');
+      } else {
+        Alert.alert('Không thể sao chép', 'Vui lòng thử lại.');
+      }
     }
   }
 
@@ -67,6 +79,9 @@ export default function PackagePaymentScreen() {
               : 'Không tải được thanh toán gói tập.'
           );
         }
+      })
+      .finally(() => {
+        if (active) setRefreshing(false);
       });
 
     return () => {
@@ -77,16 +92,28 @@ export default function PackagePaymentScreen() {
   return (
     <SafeAreaView style={s.safe}>
       <View style={s.header}>
-        <Pressable onPress={() => router.replace('/packages')}>
+        <Pressable onPress={() => router.replace('/(tabs)/packages')}>
           <Ionicons name="close" color={C.text} size={22} />
         </Pressable>
         <Text style={s.headerTitle}>THANH TOÁN GÓI TẬP</Text>
-        <Pressable onPress={() => router.push('/profile')}>
+        <Pressable onPress={() => router.push('/(tabs)/profile')}>
           <Ionicons name="person-circle-outline" color={C.text} size={25} />
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={C.lime}
+            onRefresh={() => {
+              setRefreshing(true);
+              setReload((x) => x + 1);
+            }}
+          />
+        }
+      >
         <Stepper />
 
         {!validId ? (
@@ -94,11 +121,17 @@ export default function PackagePaymentScreen() {
             <Text style={s.title}>Mã thanh toán không hợp lệ.</Text>
           </View>
         ) : order === undefined && !error ? (
-          <Text style={s.muted}>Đang tải đăng ký từ hệ thống...</Text>
+          <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
+            <ActivityIndicator color={C.lime} />
+            <Text style={s.muted}>Đang tải đăng ký từ hệ thống...</Text>
+          </View>
         ) : !order ? (
           <View style={s.card}>
             <Text style={s.title}>Không tìm thấy đăng ký gói tập.</Text>
             {error ? <Text style={s.error}>{error}</Text> : null}
+            <Pressable style={s.secondary} onPress={() => setReload((x) => x + 1)}>
+              <Text style={s.secondaryText}>THỬ LẠI</Text>
+            </Pressable>
           </View>
         ) : (
           <>
@@ -158,17 +191,47 @@ export default function PackagePaymentScreen() {
             {order.PhuongThucThanhToan === 'CHUYEN_KHOAN' && pending ? (
               <View style={s.qrCard}>
                 <Text style={s.qrTitle}>QUÉT MÃ VIETQR ĐỂ THANH TOÁN</Text>
-                <Image
-                  source={require('../../assets/payment/techcombank-vietqr.png')}
-                  style={[
-                    s.qrImage,
-                    {
-                      width: Math.min(screenWidth - 52, 300),
-                      height: Math.min(screenWidth - 52, 300) * (16 / 9),
-                    },
-                  ]}
-                  resizeMode="contain"
-                />
+                {order.transfer ? (
+                  <>
+                    <View style={s.qrWrap}>
+                      <QRCode
+                        value={order.transfer.qrPayload}
+                        size={Math.min(screenWidth - 88, 240)}
+                        backgroundColor="white"
+                        color="black"
+                        quietZone={12}
+                      />
+                    </View>
+                    <View style={s.transferRow}>
+                      <View style={s.transferValue}>
+                        <Text style={s.transferLabel}>TÀI KHOẢN NHẬN</Text>
+                        <Text style={s.transferText}>
+                          {order.transfer.accountNo}
+                        </Text>
+                        {order.transfer.accountName ? (
+                          <Text style={s.muted}>{order.transfer.accountName}</Text>
+                        ) : null}
+                      </View>
+                      <Pressable
+                        style={s.copyButton}
+                        accessibilityLabel="Sao chép số tài khoản"
+                        onPress={() =>
+                          copy(
+                            order.transfer!.accountNo,
+                            'Đã sao chép số tài khoản'
+                          )
+                        }
+                      >
+                        <Ionicons name="copy-outline" color={C.lime} size={18} />
+                        <Text style={s.copyText}>SAO CHÉP</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <Text style={s.error}>
+                    Chưa cấu hình tài khoản ngân hàng nhận tiền. Vui lòng liên hệ nhân viên QA-Gym trước khi chuyển khoản.
+                  </Text>
+                )}
                 <View style={s.transferRow}>
                   <View style={s.transferValue}>
                     <Text style={s.transferLabel}>SỐ TIỀN</Text>
@@ -296,7 +359,7 @@ export default function PackagePaymentScreen() {
             ) : null}
             <Pressable
               style={s.primary}
-              onPress={() => router.replace('/packages')}
+              onPress={() => router.replace('/(tabs)/packages')}
             >
               <Text style={s.primaryText}>VỀ DANH SÁCH GÓI</Text>
               <Ionicons name="arrow-forward" color={C.surfaceLowest} />
@@ -451,7 +514,7 @@ const s = StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
   },
-  qrImage: { alignSelf: 'center' },
+  qrWrap: { alignSelf: 'center', paddingVertical: 8 },
   transferRow: {
     width: '100%',
     flexDirection: 'row',

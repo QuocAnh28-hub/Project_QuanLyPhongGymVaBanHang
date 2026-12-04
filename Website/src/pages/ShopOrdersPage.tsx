@@ -1,4 +1,4 @@
-﻿import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Modal } from '../components/AdminLayout'
 import { Pagination } from '../components/MemberUi'
 import { catalogRequest, searchText, type Product } from '../services/catalog'
@@ -327,7 +327,7 @@ function OrderDetail({
           throw new Error('Đơn đã kết thúc, không thể sửa thông tin giao hàng.')
         await catalogRequest(`donhang/${id}/delivery`, {
           method: 'PATCH',
-          body: JSON.stringify(deliveryPayload(form)),
+          body: JSON.stringify(deliveryPayload(form, fresh.checkout?.CachNhan)),
         })
       } else {
         if (!action) return

@@ -37,10 +37,11 @@ export const enrollmentGifts = [
   },
 ] as const;
 export const homeClubs = [
-  { id: 'q1-vincom', name: 'QA-Gym Center - Chi nhánh Quận 1' },
-  { id: 'q7-platinum', name: 'QA-Gym Platinum - Chi nhánh Quận 7' },
-  { id: 'cau-giay', name: 'QA-Gym Center - Cầu Giấy, Hà Nội' },
-  { id: 'binh-thanh', name: 'QA-Gym Express - Bình Thạnh' },
+  {
+    id: 'khoai-chau',
+    name: 'QA-Gym Center - Khoái Châu, Hưng Yên',
+    address: 'Thị trấn Khoái Châu, Huyện Khoái Châu, Hưng Yên',
+  },
 ] as const;
 export const diamondPackage = {
   id: 'diamond-all-access',
@@ -59,7 +60,7 @@ export const diamondPackage = {
       title: 'Tập luyện không giới hạn 24/7',
       badge: 'ALL CLUBS',
       description:
-        'Tự do check-in bất kỳ lúc nào tại toàn bộ 14 chi nhánh QA-Gym trên toàn quốc.',
+        'Tự do check-in theo khung giờ quy định tại hệ thống QA-Gym Center - Khoái Châu, Hưng Yên.',
       accent: 'lime',
     },
     {
@@ -205,11 +206,11 @@ export const diamondPackage = {
         'Hỗ trợ chuyển đổi chủ sở hữu gói tập nhanh gọn tại quầy lễ tân bất kỳ chi nhánh nào.',
     },
     {
-      id: 'installment',
-      icon: 'card-outline',
-      title: 'Trả góp 0% lãi suất qua thẻ tín dụng',
+      id: 'payment',
+      icon: 'qr-code-outline',
+      title: 'Thanh toán linh hoạt qua VietQR hoặc tại quầy',
       description:
-        'Kỳ hạn linh hoạt 3, 6, 9 hoặc 12 tháng liên kết cùng 25+ ngân hàng nội địa và quốc tế.',
+        'Hỗ trợ quét mã VietQR tự động đối soát hoặc thanh toán trực tiếp tại quầy lễ tân QA-Gym.',
     },
   ],
 } as const;

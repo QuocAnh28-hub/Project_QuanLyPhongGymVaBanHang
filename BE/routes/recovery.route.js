@@ -3,6 +3,7 @@ const db = require('../common/db');
 const { sendRecoveryCode } = require('../common/mailer');
 const { createRecoveryService } = require('../services/recovery');
 const { hashPassword } = require('../common/password');
+const { revokeAccountTokens } = require('../middleware/auth');
 const service = createRecoveryService({
   async findAccount(email) {
     const [rows] = await db.promise().query("SELECT TaiKhoanID FROM taikhoan WHERE Email = ? AND VaiTro = 'CUSTOMER' AND TrangThai = 'ACTIVE' LIMIT 1", [email]);
@@ -10,7 +11,11 @@ const service = createRecoveryService({
   },
   async updatePassword(id, password) {
     const [result] = await db.promise().query("UPDATE taikhoan SET MatKhau = ? WHERE TaiKhoanID = ? AND VaiTro = 'CUSTOMER' AND TrangThai = 'ACTIVE'", [await hashPassword(password), id]);
-    return result.affectedRows > 0;
+    if (result.affectedRows > 0) {
+      revokeAccountTokens(id);
+      return true;
+    }
+    return false;
   },
   sendCode: sendRecoveryCode,
 });

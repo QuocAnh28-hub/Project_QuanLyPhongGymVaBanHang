@@ -329,33 +329,4 @@ Thuept.cancel = (input, callback) => {
   });
 };
 
-Thuept.insert = (thuept, callback) => {
-  const sqlString = "INSERT INTO `thuept` SET ?";
-  db.query(sqlString, thuept, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { ThuePTID: res.insertId, ...thuept });
-  });
-};
-
-Thuept.update = (thuept, ThuePTID, callback) => {
-  const sqlString = "UPDATE `thuept` SET ? WHERE `ThuePTID` = ?";
-  db.query(sqlString, [thuept, ThuePTID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật thuept thành công" });
-  });
-};
-
-Thuept.delete = (ThuePTID, callback) => {
-  db.query("DELETE FROM `thuept` WHERE `ThuePTID` = ?", [ThuePTID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Xóa thuept thành công" });
-  });
-};
-
 module.exports = Thuept;

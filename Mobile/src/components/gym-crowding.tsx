@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,9 +16,10 @@ export default function GymCrowdingCard() {
   const { user } = useAuth();
   const accountId = user?.accountId;
   const [state, setState] = useState<{ accountId: number; data: GymCrowding; updatedAt: number } | null>(null);
-  const [error, setError] = useState(''), [reload, setReload] = useState(0);
+  const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [selectedHour, setSelectedHour] = useState(() => new Date().getHours());
+  const reloadRef = useRef<() => void>(() => {});
   useFocusEffect(useCallback(() => {
     const controller = new AbortController();
     setError('');
@@ -32,11 +33,12 @@ export default function GymCrowdingCard() {
         if (!controller.signal.aborted && version === requestVersion) { setState({ accountId, data, updatedAt: Date.now() }); setError(''); }
       } catch { if (!controller.signal.aborted && version === requestVersion) { setState(null); setError('Chưa tải được tình hình phòng tập.'); } }
     };
+    reloadRef.current = () => { void load(); };
     void load();
     const timer = setInterval(() => { if (AppState.currentState === 'active') void load(); }, 15000);
     const appState = AppState.addEventListener('change', value => { if (value === 'active') void load(); });
-    return () => { controller.abort(); clearInterval(timer); appState.remove(); };
-  }, [accountId,reload]));
+    return () => { reloadRef.current = () => {}; controller.abort(); clearInterval(timer); appState.remove(); };
+  }, [accountId]));
   if (!accountId) return null;
   const data = state?.accountId === accountId ? state.data : null;
   const hours = Array.from({ length: 24 }, (_, hour) =>
@@ -50,7 +52,7 @@ export default function GymCrowdingCard() {
   const selectedLevel = levelFor(selected);
   return <View style={s.card}>
     <View style={s.heading}><Ionicons name="people-outline" size={22} color="#c3f400" /><Text style={s.title}>Chọn giờ tập thoải mái</Text></View>
-    {error ? <View style={s.errorRow}><Text style={s.note}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setReload(v=>v+1)}><Text style={s.retry}>Thử lại</Text></Pressable></View> : null}
+    {error ? <View style={s.errorRow}><Text style={s.note}>{error}</Text><Pressable accessibilityRole="button" onPress={() => reloadRef.current()}><Text style={s.retry}>Thử lại</Text></Pressable></View> : null}
     {!data && !error ? <Text style={s.note}>Đang tải tình hình phòng tập…</Text> : null}
     {data && <>
       <View style={s.current}><View><Text style={s.note}>Đang có mặt</Text></View><Text style={s.count}>{data.currentCount}<Text style={s.unit}> người</Text></Text></View>

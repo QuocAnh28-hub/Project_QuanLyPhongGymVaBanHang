@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS GoiTapThoiHan (
 
     CONSTRAINT FK_GoiTapThoiHan_GoiTap
         FOREIGN KEY (GoiTapID)
-        REFERENCES GoiTap(GoiTapID)
+        REFERENCES goitap(GoiTapID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS QuyenLoiGoiTap (
 
     CONSTRAINT FK_QuyenLoiGoiTap_GoiTap
         FOREIGN KEY (GoiTapID)
-        REFERENCES GoiTap(GoiTapID)
+        REFERENCES goitap(GoiTapID)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
 

@@ -14,6 +14,8 @@ router.post('/account/:accountId/orders/:orderId/demo-confirm', checkout.confirm
 router.post('/:orderId/confirm-payment', requireRole('ADMIN','STAFF'), checkout.confirmManual);
 
 router.get('/', DonhangController.getAll);
+router.get('/admin/overview', requireRole('ADMIN', 'STAFF'), DonhangController.getAdminOverview);
+router.get('/:DonHangID/detail', requireRole('ADMIN', 'STAFF'), DonhangController.getDetail);
 router.get('/:DonHangID', DonhangController.getById);
 router.patch('/:DonHangID/delivery', DonhangController.updateDelivery);
 router.post('/:DonHangID/status', DonhangController.transitionStatus);

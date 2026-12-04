@@ -2,8 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -35,12 +38,14 @@ export default function PTBookingScreen() {
   const [selectedDate, setSelectedDate] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     if (!Number.isInteger(ptId) || ptId <= 0) {
       setTrainer(null);
       setError('PTID không hợp lệ.');
+      setRefreshing(false);
       return;
     }
     try {
@@ -67,6 +72,8 @@ export default function PTBookingScreen() {
           ? loadError.message
           : 'Không tải được lịch PT.'
       );
+    } finally {
+      setRefreshing(false);
     }
   }, [ptId]);
 
@@ -83,24 +90,37 @@ export default function PTBookingScreen() {
     (slot) => slot.NgayLam === selectedDate
   );
 
+  function showNotice(title: string, message: string) {
+    if (Platform.OS === 'web' && typeof globalThis.alert === 'function') {
+      globalThis.alert(`${title}: ${message}`);
+      return;
+    }
+    Alert.alert(title, message);
+  }
+
   async function submit() {
     if (!user?.accountId || !selected || loading) return;
     setLoading(true);
     try {
       await bookPT({ accountId: user.accountId, scheduleId: selected, note });
-      Alert.alert('Thành công', 'Đăng ký lịch PT thành công', [
-        { text: 'Xem lịch', onPress: () => router.replace('/pt-schedule') },
-      ]);
+      if (Platform.OS === 'web') {
+        showNotice('Thành công', 'Đăng ký lịch PT thành công');
+        router.replace('/pt-schedule');
+      } else {
+        Alert.alert('Thành công', 'Đăng ký lịch PT thành công', [
+          { text: 'Xem lịch', onPress: () => router.replace('/pt-schedule') },
+        ]);
+      }
     } catch (submitError) {
       const apiError = submitError instanceof PTApiError ? submitError : null;
       if (apiError?.code === 'SLOT_NOT_AVAILABLE') {
-        Alert.alert(
+        showNotice(
           'Lịch vừa được đặt',
           'Lịch này vừa được người khác đặt. Vui lòng chọn khung giờ khác.'
         );
         await load();
       } else {
-        Alert.alert(
+        showNotice(
           'Không thể đăng ký',
           apiError?.code === 'BOOKING_EXISTS'
             ? 'Bạn đã đăng ký khung giờ này.'
@@ -115,17 +135,43 @@ export default function PTBookingScreen() {
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.header}>
-        <Pressable style={s.icon} onPress={() => router.back()}>
+        <Pressable
+          style={s.icon}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace('/(tabs)/pt')
+          }
+        >
           <Ionicons name="arrow-back" color="#eef4e8" size={21} />
         </Pressable>
         <Text style={s.headerTitle}>ĐĂNG KÝ LỊCH PT</Text>
         <View style={s.icon} />
       </View>
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor="#d9ff00"
+            onRefresh={() => {
+              setRefreshing(true);
+              void load();
+            }}
+          />
+        }
+      >
         {trainer === undefined ? (
-          <Text style={s.center}>Đang tải lịch trống...</Text>
+          <ActivityIndicator color="#d9ff00" style={{ marginTop: 20 }} />
         ) : null}
-        {error ? <Text style={s.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable
+            onPress={() => {
+              setTrainer(undefined);
+              void load();
+            }}
+          >
+            <Text style={s.error}>{error} (Chạm để thử lại)</Text>
+          </Pressable>
+        ) : null}
         {trainer ? (
           <>
             <View style={s.card}>

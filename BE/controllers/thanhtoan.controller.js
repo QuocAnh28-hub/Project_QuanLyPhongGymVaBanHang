@@ -1,9 +1,15 @@
 const Thanhtoan = require('../models/thanhtoan.model');
 const Thongbao = require('../models/thongbao.model');
+const { packageTransferInfo } = require('../common/shop-payment-qr');
+const { positiveInteger, sendDbError } = require('../common/controller-helpers');
 
-function positiveInteger(value) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+function attachPackageTransfer(result) {
+  if (!result) return result;
+  const transfer =
+    result.TrangThaiThanhToan === 'PENDING' && result.PhuongThucThanhToan === 'CHUYEN_KHOAN'
+      ? packageTransferInfo(result)
+      : null;
+  return { ...result, transfer };
 }
 
 function sendError(res, error, fallback) {
@@ -59,7 +65,7 @@ const ThanhtoanController = {
     Thanhtoan.getPackagePaymentDetail(id, (error, result) => {
       if (error) return sendError(res, error, 'Không thể tải thanh toán');
       if (!result) return res.status(404).json({ message: 'Không tìm thấy thanh toán' });
-      res.json(result);
+      res.json(attachPackageTransfer(result));
     });
   },
 
@@ -69,7 +75,7 @@ const ThanhtoanController = {
     Thanhtoan.getByRegistration(id, (error, result) => {
       if (error) return sendError(res, error, 'Không thể tải thanh toán');
       if (!result) return res.status(404).json({ message: 'Đăng ký chưa có thanh toán' });
-      res.json(result);
+      res.json(attachPackageTransfer(result));
     });
   },
 
@@ -77,7 +83,7 @@ const ThanhtoanController = {
   confirmPackagePayment: (req, res) => {
     const id = positiveInteger(req.params.ThanhToanID);
     if (!id) return res.status(400).json({ message: 'ThanhToanID không hợp lệ' });
-    Thanhtoan.confirmPackagePayment(id, (error, result) => {
+    Thanhtoan.confirmPackagePayment({ paymentId: id, confirmedByAccountId: req.auth?.TaiKhoanID || null }, (error, result) => {
       if (!error && !result.alreadyConfirmed) {
         Thanhtoan.getPackagePaymentDetail(id, (detailError, detail) => {
           if (detailError || !detail) return console.error('Không tải được gói để tạo thông báo', detailError);
@@ -111,28 +117,19 @@ const ThanhtoanController = {
     });
   },
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Thanhtoan.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
       res.json(result);
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.ThanhToanID;
+    const id = positiveInteger(req.params.ThanhToanID);
+    if (!id) return res.status(400).json({ message: 'ThanhToanID không hợp lệ' });
 
     Thanhtoan.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -144,60 +141,11 @@ const ThanhtoanController = {
     });
   },
 
-  create: (req, res) => {
-    const data = req.body;
+  create: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng luồng thanh toán chính thức' }),
 
-    Thanhtoan.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
+  update: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ cập nhật trực tiếp bản ghi thanh toán' }),
 
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
-  },
-
-  update: (req, res) => {
-    const id = req.params.ThanhToanID;
-    const data = req.body;
-
-    Thanhtoan.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Cập nhật thành công',
-        data: result
-      });
-    });
-  },
-
-  delete: (req, res) => {
-    const id = req.params.ThanhToanID;
-
-    Thanhtoan.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
-  }
+  delete: (_req, res) => res.status(405).json({ message: 'Không hỗ trợ xóa trực tiếp bản ghi thanh toán' })
 
 };
 

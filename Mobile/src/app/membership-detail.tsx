@@ -1,11 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/AuthContext';
-import { getCheckInHistory, type CheckInRecord } from '@/lib/check-in';
+import { getCheckInHistory, type ApiCheckInRecord } from '@/lib/check-in-api';
+import { isCompleted } from '@/lib/check-in-summary';
 import {
   getOwnedMemberships,
   type CurrentMembership,
@@ -15,7 +24,7 @@ import {
   packageFromApiDetail,
 } from '@/lib/package-api';
 import type { GymPackage } from '@/lib/packages';
-import { formatVND, parseLocalDate } from '@/lib/package-logic';
+import { formatVND, parseLocalDate, startOfDay } from '@/lib/package-logic';
 import { backendPaymentMethodNames } from '@/lib/payment-api';
 
 const C = {
@@ -29,64 +38,94 @@ const C = {
   ink: '#161e00',
 };
 const daysBetween = (from: Date, to: Date) =>
-  Math.max(0, Math.ceil((to.getTime() - from.getTime()) / 86400000));
+  Math.max(0, Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / 86400000));
 
 export default function MembershipDetailScreen() {
   const { user } = useAuth();
   const [membership, setMembership] = useState<CurrentMembership | null>();
   const [upcoming, setUpcoming] = useState<CurrentMembership[]>([]);
   const [gymPackage, setGymPackage] = useState<GymPackage | null>(null);
-  const [records, setRecords] = useState<CheckInRecord[]>([]);
-  useFocusEffect(
-    useCallback(() => {
-      let mounted = true;
-      if (user?.accountId)
-        Promise.all([
-          getOwnedMemberships(user.accountId),
-          getCheckInHistory(user.email).catch(() => []),
-        ])
-          .then(async ([owned, history]) => {
-            const current = owned.current;
-            const packageDetail = current
-              ? await getActivePackageDetail(current.GoiTapID)
-                  .then(packageFromApiDetail)
-                  .catch(() => null)
-              : null;
-            if (mounted) {
-              setMembership(current);
-              setUpcoming(owned.upcoming);
-              setGymPackage(packageDetail);
-              setRecords(history);
-            }
-          })
-          .catch(() => {
-            if (mounted) {
-              setMembership(null);
-              setUpcoming([]);
-              setGymPackage(null);
-              setRecords([]);
-            }
-          });
+  const [records, setRecords] = useState<ApiCheckInRecord[]>([]);
+  const [error, setError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadMembership = useCallback(() => {
+    let mounted = true;
+    const accountId = user?.accountId;
+    if (!accountId) {
+      setMembership(null);
+      setUpcoming([]);
+      setGymPackage(null);
+      setRecords([]);
+      setError('');
+      setRefreshing(false);
       return () => {
         mounted = false;
       };
-    }, [user])
-  );
+    }
+    setError('');
+    Promise.all([
+      getOwnedMemberships(accountId),
+      getCheckInHistory(accountId).catch(() => []),
+    ])
+      .then(async ([owned, history]) => {
+        const current = owned.current;
+        const packageDetail = current
+          ? await getActivePackageDetail(current.GoiTapID)
+              .then(packageFromApiDetail)
+              .catch(() => null)
+          : null;
+        if (mounted) {
+          setMembership(current);
+          setUpcoming(owned.upcoming);
+          setGymPackage(packageDetail);
+          setRecords(history);
+          setError('');
+        }
+      })
+      .catch((loadError) => {
+        if (mounted) {
+          setMembership(null);
+          setUpcoming([]);
+          setGymPackage(null);
+          setRecords([]);
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Không thể tải thông tin thẻ tập.'
+          );
+        }
+      })
+      .finally(() => {
+        if (mounted) setRefreshing(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [user]);
+
+  useFocusEffect(loadMembership);
   const data = useMemo(() => {
     if (!membership) return null;
     const start = parseLocalDate(membership.NgayBatDau);
     const end = parseLocalDate(membership.NgayKetThuc);
-    const today = new Date();
-    const total = start && end ? Math.max(1, daysBetween(start, end)) : 1;
+    const today = startOfDay(new Date());
+    const total = start && end ? Math.max(1, daysBetween(start, end) + 1) : 1;
     const elapsed = start ? Math.max(0, daysBetween(start, today)) : 0;
+    const remaining =
+      end && end.getTime() >= today.getTime() ? daysBetween(today, end) + 1 : 0;
     return {
-      remaining: end ? daysBetween(today, end) : 0,
+      remaining,
       progress: Math.min(100, Math.round((elapsed / total) * 100)),
       package: gymPackage,
     };
   }, [gymPackage, membership]);
+  const completedSessions = useMemo(
+    () => records.filter(isCompleted).length,
+    [records]
+  );
   const back = () =>
-    router.canGoBack() ? router.back() : router.replace('/profile');
+    router.canGoBack() ? router.back() : router.replace('/(tabs)/profile');
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
       <View style={s.top}>
@@ -99,6 +138,16 @@ export default function MembershipDetailScreen() {
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={C.lime}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadMembership();
+            }}
+          />
+        }
       >
         <View style={s.heading}>
           <Pressable
@@ -114,7 +163,25 @@ export default function MembershipDetailScreen() {
           </View>
         </View>
         {membership === undefined ? (
-          <Text style={s.center}>Đang tải gói tập...</Text>
+          <View style={{ padding: 30, alignItems: 'center', gap: 10 }}>
+            <ActivityIndicator color={C.lime} />
+            <Text style={s.muted}>Đang tải gói tập...</Text>
+          </View>
+        ) : error ? (
+          <View style={s.empty}>
+            <Ionicons name="alert-circle-outline" color="#ffb4ab" size={38} />
+            <Text style={s.cardTitle}>Không tải được thông tin thẻ</Text>
+            <Text style={s.muted}>{error}</Text>
+            <Pressable
+              style={s.primary}
+              onPress={() => {
+                setMembership(undefined);
+                loadMembership();
+              }}
+            >
+              <Text style={s.primaryText}>THỬ LẠI</Text>
+            </Pressable>
+          </View>
         ) : !membership || !data ? (
           <View style={s.empty}>
             <Ionicons name="diamond-outline" color={C.lime} size={38} />
@@ -124,7 +191,7 @@ export default function MembershipDetailScreen() {
             </Text>
             <Pressable
               style={s.primary}
-              onPress={() => router.push('/packages')}
+              onPress={() => router.replace('/(tabs)/packages')}
             >
               <Text style={s.primaryText}>KHÁM PHÁ GÓI TẬP</Text>
             </Pressable>
@@ -248,15 +315,15 @@ export default function MembershipDetailScreen() {
             <View style={s.stats}>
               <Stat
                 label="TỔNG BUỔI"
-                value={String(records.length)}
-                detail="Đã check-in"
+                value={String(completedSessions)}
+                detail="Đã check-in hoàn tất"
               />
               <Stat label="CÙNG PT" value="0" detail="Chưa có dữ liệu PT" />
               <Stat
                 label="DẪN BẠN"
                 value={
                   data.package?.privileges.some(
-                    (item) => item.id === 'companion'
+                    (item) => item.code === 'GUEST_PASS' || item.id === 'companion'
                   )
                     ? '1'
                     : '0'

@@ -30,7 +30,7 @@ const corsOptions = {
     error.status = 403;
     return callback(error);
   },
-  credentials: true,
+  credentials: !corsOrigins.includes('*'),
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 };
@@ -56,7 +56,7 @@ app.get('/health', (req, res) => {
         status: 'degraded',
         api: 'ok',
         database: 'error',
-        message: err.message
+        message: process.env.NODE_ENV !== 'production' ? err.message : 'Database connection error'
       });
     }
 
@@ -103,8 +103,28 @@ const routes = [
   ['/thuept', './routes/thuept.route']
 ];
 
-const adminOnly = new Set(['/apdungkhuyenmaidonhang','/apdungkhuyenmaigoitap','/apdungkhuyenmaipt','/danhmuc','/khuyenmai','/reports','/taikhoan']);
-const adminWriteOnly = new Set(['/goitap','/hoadon','/kho','/nhanvien','/sanpham']);
+const adminOnly = new Set([
+  '/apdungkhuyenmaidonhang',
+  '/apdungkhuyenmaigoitap',
+  '/apdungkhuyenmaipt',
+  '/chitietgiohang',
+  '/danhmuc',
+  '/giohang',
+  '/khuyenmai',
+  '/reports',
+  '/taikhoan',
+]);
+const adminWriteOnly = new Set([
+  '/chitietdonhang',
+  '/chitietphieunhap',
+  '/goitap',
+  '/hoadon',
+  '/kho',
+  '/lichpt',
+  '/nhanvien',
+  '/pt',
+  '/sanpham',
+]);
 const customerPaths = [
   /^POST \/ai-agent\/chat$/,
   /^GET \/checkin\/crowding$/,
@@ -124,38 +144,19 @@ async function authorizeApi(req, res, next) {
     return next();
   }
   const fullPath = req.baseUrl + req.path;
-
-  console.log("===== DEBUG AI AGENT =====");
-  console.log("Method:", req.method);
-  console.log("Base URL:", req.baseUrl);
-  console.log("Path:", req.path);
-  console.log("Full Path:", fullPath);
-  console.log("VaiTro:", req.auth?.VaiTro);
-  console.log("TaiKhoanID:", req.auth?.TaiKhoanID);
-  console.log(
-    "Matched:",
-    customerPaths.some(pattern =>
-      pattern.test(`${req.method} ${fullPath}`)
-    )
-  );
-  console.log("==========================");
-
-  console.log('===== KIỂM TRA AI AGENT =====');
-  console.log('Method:', req.method);
-  console.log('Base URL:', req.baseUrl);
-  console.log('Path:', req.path);
-  console.log('Full Path:', fullPath);
-  console.log('VaiTro:', req.auth.VaiTro);
-  console.log('TaiKhoanID:', req.auth.TaiKhoanID);
-  console.log('============================');
   if (!customerPaths.some(pattern => pattern.test(`${req.method} ${fullPath}`))) return res.status(403).json({ message: 'Bạn không có quyền thực hiện thao tác này.' });
-  const pathId = fullPath.match(/(?:account|taikhoan)\/(\d+)/i)?.[1] || (req.baseUrl === '/taikhoan' ? req.path.match(/^\/(\d+)/)?.[1] : null);
-  const bodyId = req.body?.TaiKhoanID ?? req.body?.accountId;
-  if ((pathId && Number(pathId) !== Number(req.auth.TaiKhoanID)) || (bodyId && Number(bodyId) !== Number(req.auth.TaiKhoanID)))
+  const pathId = fullPath.match(/(?:account|taikhoan)\/(\d+)/i)?.[1]
+    || fullPath.match(/^\/donhang\/checkout\/(\d+)$/)?.[1]
+    || (req.baseUrl === '/taikhoan' ? req.path.match(/^\/(\d+)/)?.[1] : null);
+  const rawBodyId = req.body?.TaiKhoanID ?? req.body?.accountId;
+  const hasBodyId = rawBodyId !== undefined && rawBodyId !== null && String(rawBodyId) !== '';
+  if ((pathId && Number(pathId) !== Number(req.auth.TaiKhoanID)) || (hasBodyId && Number(rawBodyId) !== Number(req.auth.TaiKhoanID)))
     return res.status(403).json({ message: 'Không được truy cập dữ liệu của tài khoản khác.' });
   let ownershipSql;
   let resourceId;
-  const registration = fullPath.match(/^\/(?:dangkygoitap\/detail|thanhtoan\/registration)\/(\d+)$/)?.[1] || req.body?.DangKyID;
+  const registration = fullPath.match(/^\/(?:dangkygoitap\/detail|thanhtoan\/registration)\/(\d+)$/)?.[1]
+    || fullPath.match(/^\/dangkygoitap\/(\d+)\/renew$/)?.[1]
+    || req.body?.DangKyID;
   if (registration) {
     resourceId = Number(registration);
     ownershipSql = 'SELECT 1 FROM dangkygoitap d JOIN hoivien h ON h.HoiVienID=d.HoiVienID WHERE d.DangKyID=? AND h.TaiKhoanID=?';
@@ -174,7 +175,7 @@ async function authorizeApi(req, res, next) {
 }
 function protectApi(req, res, next) {
   if (req.baseUrl === '/maytap' && req.method === 'GET' && req.path === '/active') return next();
-  if ((req.baseUrl === '/taikhoan' && req.path === '/register') || (req.baseUrl === '/checkin' && req.path === '/scan')) return next();
+  if (req.baseUrl === '/taikhoan' && req.method === 'POST' && req.path === '/register') return next();
   requireAuth(req, res, error => error ? next(error) : Promise.resolve(authorizeApi(req, res, next)).catch(next));
 }
 routes.forEach(([basePath, modulePath, property]) => {
@@ -199,9 +200,14 @@ app.use((err, req, res, next) => {
   }
 
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+  const safeMessage = status === 400
+    ? 'Dữ liệu JSON không hợp lệ'
+    : (status >= 500 && process.env.NODE_ENV === 'production'
+      ? 'Lỗi máy chủ'
+      : (err.message || 'Lỗi máy chủ'));
 
   return res.status(status).json({
-    message: status === 400 ? 'Dữ liệu JSON không hợp lệ' : (err.message || 'Lỗi máy chủ'),
+    message: safeMessage,
     ...(process.env.NODE_ENV !== 'production' && { error: err.message })
   });
 });
@@ -210,9 +216,13 @@ let server;
 
 if (require.main === module) {
   const CheckinModel = require('./models/checkin.model');
-  const closeStaleCheckIns = () => CheckinModel.closeStalePreviousDays(() => {});
-  closeStaleCheckIns();
-  const staleCheckInTimer = setInterval(closeStaleCheckIns, 60 * 1000);
+  const DangkygoitapModel = require('./models/dangkygoitap.model');
+  const runScheduledMaintenance = () => {
+    CheckinModel.closeStalePreviousDays(() => {});
+    DangkygoitapModel.expireElapsedSubscriptions(() => {});
+  };
+  runScheduledMaintenance();
+  const staleCheckInTimer = setInterval(runScheduledMaintenance, 60 * 1000);
   staleCheckInTimer.unref();
 
   server = app.listen(PORT, HOST, () => {

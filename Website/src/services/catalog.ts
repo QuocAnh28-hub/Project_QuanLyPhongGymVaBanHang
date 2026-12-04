@@ -1,3 +1,4 @@
+import { apiRequest } from './api'
 import { isImagePath } from './images'
 
 export type Category = {
@@ -35,34 +36,7 @@ export async function catalogRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-  let response: Response
-  try {
-    response = await adminFetch(`${base}/${path}`, {
-      ...options,
-      headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers },
-      signal: options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000),
-    })
-  } catch {
-    throw new Error(
-      options.method
-        ? 'Mất kết nối máy chủ. Hãy làm mới danh sách để kiểm tra kết quả trước khi thử lại.'
-        : 'Không thể kết nối máy chủ. Vui lòng thử lại.'
-    )
-  }
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    if (data?.error?.code === 'ER_ROW_IS_REFERENCED_2')
-      throw new Error(
-        'Không thể xóa vì dữ liệu đang được sử dụng. Bạn có thể chuyển sang trạng thái ngừng hoạt động.'
-      )
-    throw new Error(
-      data?.message ||
-        `Yêu cầu thất bại (${response.status}). Vui lòng thử lại.`
-    )
-  }
+  const data = await apiRequest<T | null>(path, options)
   if (data === null) throw new Error('Phản hồi máy chủ không hợp lệ.')
   return data as T
 }
@@ -133,4 +107,3 @@ export function deleteCatalogItem(products: boolean, id: number) {
     method: 'DELETE',
   })
 }
-import { adminFetch } from './auth'

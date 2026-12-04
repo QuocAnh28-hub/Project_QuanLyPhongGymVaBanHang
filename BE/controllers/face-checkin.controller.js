@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const FaceCheckin = require('../models/face-checkin.model');
+const { fetchSafeImage } = require('../common/image-url');
 
 const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
 
@@ -58,16 +59,9 @@ const FaceCheckinController = {
         return res.sendFile(resolved);
       }
       if (/^https?:\/\//i.test(source)) {
-        const upstream = await fetch(source, { signal: AbortSignal.timeout(8000) });
-        if (!upstream.ok) {
-          return res.status(404).json({ message: 'Không thể tải ảnh đại diện từ URL.' });
-        }
-        const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-        if (!contentType.startsWith('image/')) {
-          return res.status(400).json({ message: 'URL không phải là tệp ảnh hợp lệ.' });
-        }
-        const buffer = Buffer.from(await upstream.arrayBuffer());
+        const { buffer, contentType } = await fetchSafeImage(source);
         res.set('Content-Type', contentType);
+        res.set('X-Content-Type-Options', 'nosniff');
         res.set('Cache-Control', 'no-store');
         return res.send(buffer);
       }

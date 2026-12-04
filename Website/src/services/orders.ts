@@ -1,5 +1,5 @@
-import { catalogRequest, type Product } from './catalog'
-import { adminFetch } from './auth'
+import { apiRequest } from './api'
+import type { Product } from './catalog'
 import type { Member } from './members'
 
 export type Order = {
@@ -52,59 +52,45 @@ export const nextStatuses = (status: string) =>
     CANCELLED: [],
   })[status] || []
 export async function loadOrders(signal: AbortSignal) {
-  const [orders, members, products] = await Promise.all([
-    catalogRequest<Order[]>('donhang', { signal }),
-    catalogRequest<Member[]>('hoivien', { signal }),
-    catalogRequest<Product[]>('sanpham', { signal }),
-  ])
-  if (![orders, members, products].every(Array.isArray))
+  const data = await apiRequest<{
+    orders: Order[]
+    members: Member[]
+    products: Product[]
+  }>('donhang/admin/overview', { signal })
+  if (
+    !data ||
+    !Array.isArray(data.orders) ||
+    !Array.isArray(data.members) ||
+    !Array.isArray(data.products)
+  )
     throw new Error('Danh sách trả về không hợp lệ.')
-  return { orders, members, products }
+  return data
 }
 export async function loadOrderDetail(id: number, signal: AbortSignal) {
-  const [order, allItems] = await Promise.all([
-    catalogRequest<Order>(`donhang/${id}`, { signal }),
-    catalogRequest<OrderItem[]>('chitietdonhang', { signal }),
-  ])
-  if (!Array.isArray(allItems))
-    throw new Error('Chi tiết sản phẩm trả về không hợp lệ.')
-  let checkout: CheckoutInfo | null = null
-  let checkoutState: 'linked' | 'unlinked' | 'unavailable' = 'unavailable'
-  try {
-    const member = await catalogRequest<Member>(`hoivien/${order.HoiVienID}`, {
-      signal,
-    })
-    if (!member.TaiKhoanID) checkoutState = 'unlinked'
-    else {
-      const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(
-        /\/$/,
-        ''
-      )
-      const response = await adminFetch(
-        `${base}/donhang/account/${member.TaiKhoanID}/orders/${id}`,
-        { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) }
-      )
-      if (response.status === 404) checkoutState = 'unlinked'
-      else if (response.ok) {
-        checkout = await response.json()
-        checkoutState = 'linked'
-      }
-    }
-  } catch {
-    /* Keep order details available if checkout cannot be loaded. */
-  }
+  const detail = await apiRequest<{
+    order: Order
+    items: (OrderItem & { TenSanPham?: string; DonViTinh?: string; HinhAnh?: string | null })[]
+    checkout: CheckoutInfo | null
+  }>(`donhang/${id}/detail`, { signal })
+  if (!detail?.order || !Array.isArray(detail.items))
+    throw new Error('Chi tiết đơn hàng trả về không hợp lệ.')
   return {
-    order,
-    items: allItems.filter((item) => Number(item.DonHangID) === Number(id)),
-    checkout,
-    checkoutState,
+    order: detail.order,
+    items: detail.items,
+    checkout: detail.checkout,
+    checkoutState: (detail.checkout ? 'linked' : 'unlinked') as
+      | 'linked'
+      | 'unlinked'
+      | 'unavailable',
   }
 }
-export function deliveryPayload(form: FormData) {
+export function deliveryPayload(form: FormData, deliveryMethod?: string) {
   const address = String(form.get('address') || '').trim()
   const note = String(form.get('note') || '').trim()
   if (address.length > 255 || note.length > 500)
     throw new Error('Địa chỉ tối đa 255 ký tự, ghi chú tối đa 500 ký tự.')
+  if (deliveryMethod !== 'PICKUP' && !address)
+    throw new Error('Đơn giao hàng cần nhập địa chỉ giao hàng.')
   return { DiaChiGiaoHang: address || null, GhiChu: note || null }
 }
 export function validateTransition(

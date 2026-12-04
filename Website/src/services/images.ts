@@ -1,3 +1,4 @@
+import { API_BASE_URL } from './api'
 import { catalogRequest } from './catalog'
 
 export function isImagePath(value: string) {
@@ -6,8 +7,7 @@ export function isImagePath(value: string) {
 export function resolveBackendImageUrl(value: string | null | undefined) {
   if (!value || !isImagePath(value)) return undefined
   if (/^https?:\/\//i.test(value)) return value
-  const base = import.meta.env.VITE_API_BASE_URL || '/api'
-  return new URL(value, new URL(base, window.location.origin)).href
+  return new URL(value, new URL(API_BASE_URL, window.location.origin)).href
 }
 export async function uploadImage(endpoint: string, file: File) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)

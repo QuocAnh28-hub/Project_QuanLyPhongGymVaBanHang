@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -18,11 +19,8 @@ import {
   getActivePackageDetail,
   packageFromApiDetail,
 } from '@/lib/package-api';
-import { useAuth } from '@/context/AuthContext';
 import { AuthColors as C } from '@/constants/theme';
 import { formatVND, periodLabel } from '@/lib/package-logic';
-import { getFavorite, setFavorite } from '@/lib/membership';
-import { getStudentVerification } from '@/lib/student-verification';
 
 function Icon({
   name,
@@ -72,11 +70,11 @@ export default function PackageDetailScreen() {
     duration?: string;
     renewal?: string;
   }>();
-  const { user } = useAuth();
   const packageId = Number(id);
   const validPackageId = Number.isInteger(packageId) && packageId > 0;
   const [loadedItem, setItem] = useState<GymPackage | null>(null);
   const [detailError, setDetailError] = useState('');
+  const [reloadVersion, setReloadVersion] = useState(0);
   const item = loadedItem?.apiId === packageId ? loadedItem : null;
   const visibleDetailError = validPackageId
     ? detailError
@@ -105,65 +103,26 @@ export default function PackageDetailScreen() {
     return () => {
       active = false;
     };
-  }, [packageId, validPackageId]);
+  }, [packageId, validPackageId, reloadVersion]);
   const [selectedDurationId, setSelectedDurationId] = useState<number | null>(null);
-  const [favorite, setFavoriteState] = useState(false);
-  const [studentVerified, setStudentVerified] = useState(false);
   const [toast, setToast] = useState('');
   const [selectedClass, setSelectedClass] = useState<PackageClass | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const favoriteId = item ? String(item.apiId) : '';
-  useEffect(() => {
-    if (!favoriteId || !user) return;
-    let active = true;
-    getFavorite(user.email, favoriteId)
-      .then((value) => {
-        if (active) setFavoriteState(value);
-      })
-      .catch(() => {
-        if (active) setToast('Không thể tải mục yêu thích.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [favoriteId, user]);
-  useEffect(() => {
-    if (!user || !item?.requiresStudentVerification) return;
-    let active = true;
-    getStudentVerification(user.email).then((value) => {
-      if (active)
-        setStudentVerified(
-          value?.status === 'verified' &&
-            value.expiryDate >= new Date().toISOString().slice(0, 10)
-        );
-    });
-    return () => {
-      active = false;
-    };
-  }, [item?.requiresStudentVerification, user]);
   useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     },
     []
   );
-  useEffect(() => {
-    if (!item?.durations.length) return;
-    const legacy = item.durations.find((row) => row.months === Number(duration));
-    setSelectedDurationId((current) =>
-      item.durations.some((row) => row.durationId === current)
-        ? current
-        : (legacy ?? item.durations[0]).durationId ?? null
-    );
-  }, [duration, item]);
   const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 2500);
   }, []);
   const back = () =>
-    router.canGoBack() ? router.back() : router.replace('/packages');
-  if (!item)
+    router.canGoBack() ? router.back() : router.replace('/(tabs)/packages');
+  if (!item) {
+    const loading = validPackageId && !visibleDetailError;
     return (
       <SafeAreaView style={s.safe}>
         <View style={s.header}>
@@ -173,30 +132,32 @@ export default function PackageDetailScreen() {
           <Text style={s.headerTitle}>CHI TIẾT GÓI TẬP</Text>
         </View>
         <View style={s.notFound}>
+          {loading ? <ActivityIndicator color={C.lime} size="large" /> : null}
           <Text style={s.title}>
             {visibleDetailError || 'Đang tải gói tập...'}
           </Text>
+          {visibleDetailError && validPackageId ? (
+            <Action
+              title="THỬ LẠI"
+              onPress={() => {
+                setDetailError('');
+                setReloadVersion((v) => v + 1);
+              }}
+            />
+          ) : null}
           <Action
             title="VỀ GÓI TẬP"
-            onPress={() => router.replace('/packages')}
+            muted={validPackageId && !!visibleDetailError}
+            onPress={() => router.replace('/(tabs)/packages')}
           />
         </View>
       </SafeAreaView>
     );
+  }
   const option =
     item.durations.find((x) => x.durationId === selectedDurationId) ??
+    item.durations.find((row) => row.months === Number(duration)) ??
     item.durations[0];
-  async function toggleFavorite() {
-    const next = !favorite;
-    try {
-      if (!user) return showToast('Vui lòng đăng nhập.');
-      await setFavorite(user.email, String(item!.apiId), next);
-      setFavoriteState(next);
-      showToast(next ? 'Đã lưu gói yêu thích.' : 'Đã bỏ lưu gói tập.');
-    } catch {
-      showToast('Không thể lưu mục yêu thích.');
-    }
-  }
   async function sharePackage() {
     if (!option) return showToast('Gói tập chưa cấu hình thời hạn đăng ký.');
     try {
@@ -218,7 +179,7 @@ export default function PackageDetailScreen() {
         >
           <Icon name="arrow-back" color={C.text} size={22} />
         </Pressable>
-        <Text style={s.headerTitle}>EXERCISE DETAIL</Text>
+        <Text style={s.headerTitle}>CHI TIẾT GÓI TẬP</Text>
         <View style={s.headerRight}>
           <Pressable
             accessibilityLabel="Trợ giúp"
@@ -228,7 +189,7 @@ export default function PackageDetailScreen() {
           </Pressable>
           <Pressable
             accessibilityLabel="Hồ sơ"
-            onPress={() => router.push('/profile')}
+            onPress={() => router.push('/(tabs)/profile')}
             style={s.avatar}
           >
             <Icon name="person-outline" color="#283500" size={17} />
@@ -245,18 +206,6 @@ export default function PackageDetailScreen() {
             <Text style={s.microText}>{item.tier}</Text>
           </View>
           <View style={s.microActions}>
-            <Pressable
-              onPress={toggleFavorite}
-              accessibilityLabel="Yêu thích"
-              accessibilityState={{ selected: favorite }}
-              style={s.roundIcon}
-            >
-              <Icon
-                name={favorite ? 'heart' : 'heart-outline'}
-                color={favorite ? C.lime : C.text}
-                size={20}
-              />
-            </Pressable>
             <Pressable
               onPress={sharePackage}
               accessibilityLabel="Chia sẻ"
@@ -471,23 +420,12 @@ export default function PackageDetailScreen() {
           ]}
           onPress={() => {
             if (!option) return;
-            if (item.requiresStudentVerification && !studentVerified) {
-              router.push({
-                pathname: '/student-verification' as never,
-                params: {
-                  packageId: String(item.apiId),
-                  durationId: String(option.durationId),
-                  duration: String(option.months),
-                },
-              });
-              return;
-            }
             router.push({
               pathname: '/package-enrollment',
               params: {
                 packageId: String(item.apiId),
                 durationId: String(option.durationId),
-                renewal,
+                ...(renewal ? { renewal } : {}),
               },
             });
           }}
@@ -497,9 +435,7 @@ export default function PackageDetailScreen() {
               ? 'CHƯA CÓ THỜI HẠN'
               : item.availability !== 'active'
                 ? 'CHƯA MỞ BÁN'
-                : item.requiresStudentVerification && !studentVerified
-                  ? 'XÁC MINH HSSV'
-                  : 'ĐĂNG KÝ NGAY'}
+                : 'ĐĂNG KÝ NGAY'}
           </Text>
           <Icon name="arrow-forward" color="#283500" size={17} />
         </Pressable>

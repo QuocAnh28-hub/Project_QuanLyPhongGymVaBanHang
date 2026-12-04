@@ -36,11 +36,13 @@ test('clients use backend auth and account responses do not select password', ()
   const root = path.join(__dirname, '..', '..');
   const mobile = fs.readFileSync(path.join(root, 'Mobile/src/context/AuthContext.tsx'), 'utf8');
   const model = fs.readFileSync(path.join(root, 'BE/models/taikhoan.model.js'), 'utf8');
-  const website = fs.readFileSync(path.join(root, 'Website/src/services/catalog.ts'), 'utf8');
+  const websiteCatalog = fs.readFileSync(path.join(root, 'Website/src/services/catalog.ts'), 'utf8');
+  const websiteApi = fs.readFileSync(path.join(root, 'Website/src/services/api.ts'), 'utf8');
   assert.doesNotMatch(mobile, /getAccounts\(|\.MatKhau\s*===|const SEED/);
   assert.match(mobile, /restoreAccount\(\)/);
   assert.match(model, /SELECT TaiKhoanID, Email, VaiTro, TrangThai, NgayTao/);
-  assert.match(website, /adminFetch/);
+  assert.match(websiteCatalog, /apiRequest/);
+  assert.match(websiteApi, /adminFetch/);
 });
 
 test('change password verifies old hash and stores a new hash', async () => {

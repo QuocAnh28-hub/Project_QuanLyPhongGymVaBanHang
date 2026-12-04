@@ -5,8 +5,5 @@ const ChitietgiohangController = require('../controllers/chitietgiohang.controll
 
 router.get('/', ChitietgiohangController.getAll);
 router.get('/:ChiTietGioHangID', ChitietgiohangController.getById);
-router.post('/', ChitietgiohangController.create);
-router.put('/:ChiTietGioHangID', ChitietgiohangController.update);
-router.delete('/:ChiTietGioHangID', ChitietgiohangController.delete);
 
 module.exports = router;

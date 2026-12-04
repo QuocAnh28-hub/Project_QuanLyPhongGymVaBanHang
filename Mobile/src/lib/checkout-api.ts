@@ -92,8 +92,3 @@ export function latestPendingOrder(orders: Pick<ShopOrder, 'DonHangID' | 'TrangT
   return orders.filter(order => order.TrangThai === 'PENDING' && order.TrangThaiThanhToan === 'PENDING')
     .reduce<number | null>((latest, order) => latest === null || order.DonHangID > latest ? order.DonHangID : latest, null);
 }
-export const confirmDemoOrder = (accountId: number, orderId: number) =>
-  shopRequest<ShopOrder>(
-    `/donhang/account/${accountId}/orders/${orderId}/demo-confirm`,
-    { method: 'POST' }
-  );

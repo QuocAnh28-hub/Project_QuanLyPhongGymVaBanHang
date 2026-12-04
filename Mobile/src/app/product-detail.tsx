@@ -82,7 +82,9 @@ export default function ProductDetailScreen() {
             <Pressable
               style={styles.iconButton}
               onPress={() =>
-                router.canGoBack() ? router.back() : router.replace('/product')
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace('/(tabs)/product')
               }
               accessibilityLabel="Quay lại"
             >

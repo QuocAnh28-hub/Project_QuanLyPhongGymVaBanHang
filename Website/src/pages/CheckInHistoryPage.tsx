@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MetricCard } from '../components/AdminLayout'
 import { Pagination } from '../components/MemberUi'
 import { getCheckInHistory, type CheckInRow } from '../services/checkins'
-import { formatDate, memberCode, statusLabel } from '../services/members'
+import { exportCsv as downloadCsv, formatDate, memberCode, statusLabel } from '../services/members'
 
 const ymd = (date: Date) =>
   [
@@ -65,25 +65,19 @@ export default function CheckInHistoryPage() {
     setPage(1)
   }
   const exportCsv = () => {
-    const csv = [
-      'CheckInID,HoiVienID,Tên,SĐT,Check-in,Check-out,Trạng thái',
-      ...rows.map((x) =>
-        [
-          x.CheckInID,
-          x.HoiVienID,
-          x.HoTen,
-          x.SoDienThoai || '',
-          x.ThoiGianCheckIn,
-          x.ThoiGianCheckOut || '',
-          x.TrangThai,
-        ].join(',')
-      ),
-    ].join('\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = 'lich-su-checkin.csv'
-    a.click()
-    URL.revokeObjectURL(a.href)
+    downloadCsv('lich-su-checkin.csv', [
+      ['CheckInID', 'HoiVienID', 'Tên', 'SĐT', 'Phương thức', 'Check-in', 'Check-out', 'Trạng thái'],
+      ...rows.map((x) => [
+        x.CheckInID,
+        x.HoiVienID,
+        x.HoTen,
+        x.SoDienThoai || '',
+        x.PhuongThuc === 'FACE' ? 'Khuôn mặt' : 'Mã QR',
+        x.ThoiGianCheckIn,
+        x.ThoiGianCheckOut || '',
+        x.TrangThai,
+      ]),
+    ])
   }
   return (
     <div className="admin-page checkin-page">
@@ -123,9 +117,10 @@ export default function CheckInHistoryPage() {
           note="Trong trang hiện tại"
         />
         <MetricCard
-          label="HARDWARE / FACEID"
-          value="—"
-          note="Chưa có dữ liệu trong DB"
+          label="PHƯƠNG THỨC CHECK-IN"
+          value={`${rows.filter((x) => x.PhuongThuc === 'FACE').length} Face / ${rows.filter((x) => x.PhuongThuc !== 'FACE').length} QR`}
+          note="Trong trang hiện tại"
+          tone="cyan"
         />
       </section>
       <section className="history-filters">
@@ -205,6 +200,7 @@ export default function CheckInHistoryPage() {
                 <th>THỜI GIAN VÀO</th>
                 <th>HỘI VIÊN</th>
                 <th>SỐ ĐIỆN THOẠI</th>
+                <th>PHƯƠNG THỨC</th>
                 <th>CHECKOUT</th>
                 <th>TRẠNG THÁI</th>
               </tr>
@@ -221,6 +217,7 @@ export default function CheckInHistoryPage() {
                     <small>{memberCode(x.HoiVienID)}</small>
                   </td>
                   <td>{x.SoDienThoai || '—'}</td>
+                  <td>{x.PhuongThuc === 'FACE' ? 'Khuôn mặt' : 'Mã QR'}</td>
                   <td>{x.ThoiGianCheckOut ? formatDate(x.ThoiGianCheckOut, true) : 'Chưa checkout'}</td>
                   <td>
                     <span

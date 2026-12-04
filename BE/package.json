@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
-    "check": "node --check app.js && node --check common/db.js"
+    "check": "node --check app.js && node --check common/db.js",
+    "test": "node --test tests/admin-auth.test.js tests/admin-employees.test.js tests/ai-agent.test.js tests/auth-security.test.js tests/checkin-checkout.test.js tests/checkin-confirmation.test.js tests/checkout-one.test.js tests/face-checkin.test.js tests/gym-equipment.test.js tests/image-upload.test.js tests/package-payment-cancel.test.js tests/package-voucher.test.js tests/phase1-security.test.js tests/phase2-domain.test.js tests/phase3-admin-contracts.test.js tests/phase5-payment-qr.test.js tests/promotions-validation.test.js tests/qr-search.test.js tests/recovery.test.js tests/register.test.js tests/shop-cart.test.js tests/shop-payment-qr.test.js tests/staff-access.test.js tests/transaction-routes.test.js tests/warehouse-allocation.test.js tests/warehouse-receipt.test.js",
+    "test:integration": "node --test tests/crowding.test.js tests/membership-activation.test.js tests/pending-registration.test.js tests/qr-cleanup.test.js tests/shop-checkout-migration.test.js"
   },
   "engines": {
     "node": ">=18"

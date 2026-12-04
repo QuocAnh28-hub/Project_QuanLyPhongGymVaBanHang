@@ -1,4 +1,4 @@
-import * as faceapi from '@vladmandic/face-api'
+type FaceApiModule = typeof import('@vladmandic/face-api')
 
 export interface FaceBox {
   x: number
@@ -10,21 +10,33 @@ export interface FaceBox {
 }
 
 const MODEL_BASE_URL = '/face-models'
+let faceApiPromise: Promise<FaceApiModule> | null = null
 let modelsPromise: Promise<void> | null = null
+
+async function getFaceApi(): Promise<FaceApiModule> {
+  if (!faceApiPromise) {
+    faceApiPromise = import('@vladmandic/face-api').catch((error) => {
+      faceApiPromise = null
+      throw error
+    })
+  }
+  return faceApiPromise
+}
 
 export async function loadFaceModels(): Promise<void> {
   if (!modelsPromise) {
-    modelsPromise = Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_BASE_URL),
-      faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_BASE_URL),
-      faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_BASE_URL),
-      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_BASE_URL),
-    ])
-      .then(() => undefined)
-      .catch((error) => {
-        modelsPromise = null
-        throw error
-      })
+    modelsPromise = (async () => {
+      const faceapi = await getFaceApi()
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_BASE_URL),
+        faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_BASE_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_BASE_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_BASE_URL),
+      ])
+    })().catch((error) => {
+      modelsPromise = null
+      throw error
+    })
   }
   return modelsPromise
 }
@@ -50,7 +62,7 @@ function normalizeBox(
 
 export async function detectLiveFaces(video: HTMLVideoElement): Promise<FaceBox[]> {
   if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return []
-  await loadFaceModels()
+  const [faceapi] = await Promise.all([getFaceApi(), loadFaceModels()])
   const detections = await faceapi.detectAllFaces(
     video,
     new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 })
@@ -78,7 +90,7 @@ function sourceDimensions(source: HTMLVideoElement | HTMLCanvasElement | HTMLIma
 export async function extractFaceDescriptor(
   source: HTMLVideoElement | HTMLCanvasElement | HTMLImageElement
 ): Promise<{ descriptor: number[]; boxes: FaceBox[] } | null> {
-  await loadFaceModels()
+  const [faceapi] = await Promise.all([getFaceApi(), loadFaceModels()])
   const { width, height } = sourceDimensions(source)
   if (!width || !height) return null
 

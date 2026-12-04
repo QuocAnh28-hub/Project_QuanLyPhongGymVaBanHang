@@ -6,7 +6,7 @@ module.exports=async(req,res)=>{
  if(!Number.isSafeInteger(packageId)||packageId<=0||!Number.isSafeInteger(durationId)||durationId<=0||!code||code.length>50)
   return res.status(400).json({message:'Vui lòng nhập mã và chọn thời hạn gói tập hợp lệ.'});
  try{
-  const [[term]]=await db.promise().query(`SELECT t.GiaBan FROM goitapthoihan t JOIN goitap g USING(GoiTapID)
+  const [[term]]=await db.promise().query(`SELECT t.GiaBan FROM GoiTapThoiHan t JOIN goitap g USING(GoiTapID)
    WHERE g.GoiTapID=? AND t.GoiTapThoiHanID=? AND g.TrangThai='ACTIVE' AND t.TrangThai='ACTIVE'`,[packageId,durationId]);
   if(!term)return res.status(404).json({message:'Không tìm thấy thời hạn đang bán của gói tập.'});
   const [[promotion]]=await db.promise().query(`SELECT MaKhuyenMai,PhanTramGiam,SoTienGiam FROM khuyenmai

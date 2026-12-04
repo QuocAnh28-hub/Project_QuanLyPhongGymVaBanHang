@@ -1,12 +1,8 @@
 const crypto = require('crypto');
 const Checkin = require('../models/checkin.model');
+const { positiveInteger, sendDbError } = require('../common/controller-helpers');
 
 const TOKEN_SECONDS = 45;
-
-function positiveInteger(value) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
 
 function apiError(res, error) {
   if (error?.status) {
@@ -266,28 +262,19 @@ const CheckinController = {
     });
   },
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Checkin.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu check-in');
       res.json(result);
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.CheckInID;
+    const id = positiveInteger(req.params.CheckInID);
+    if (!id) return res.status(400).json({ message: 'CheckInID không hợp lệ' });
 
     Checkin.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu check-in');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -299,59 +286,16 @@ const CheckinController = {
     });
   },
 
-  create: (req, res) => {
-    const data = req.body;
-
-    Checkin.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
-
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
+  create: (_req, res) => {
+    return res.status(405).json({ message: 'Vui lòng sử dụng endpoint check-in chính thức' });
   },
 
-  update: (req, res) => {
-    const id = req.params.CheckInID;
-    const data = req.body;
-
-    Checkin.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Cập nhật thành công',
-        data: result
-      });
-    });
+  update: (_req, res) => {
+    return res.status(405).json({ message: 'Không hỗ trợ chỉnh sửa trực tiếp bản ghi check-in' });
   },
 
-  delete: (req, res) => {
-    const id = req.params.CheckInID;
-
-    Checkin.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
+  delete: (_req, res) => {
+    return res.status(405).json({ message: 'Không hỗ trợ xóa trực tiếp bản ghi check-in' });
   }
 
 };

@@ -1,17 +1,18 @@
+import { apiRequest } from './api'
+import { formatDate, memberCode } from './members'
+
 export type ContractStatus = string
 export type Contract = {
   id: number
   code: string
   time: string
+  createdAt: string
   member: string
   memberId: string
   memberNumericId: number
   phone: string
-  age: number
-  cccd: string
   packageName: string
-  coach: string
-  branch: string
+  durationLabel: string
   value: number
   listPrice: number
   discount: number
@@ -44,30 +45,22 @@ type ApiRegistration = {
   SoTien?: number
   SoNgayConLai: number
 }
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await adminFetch(url, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message || 'Yêu cầu thất bại')
-  return body
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  return apiRequest<T>(path, options)
 }
 
 export const getRegistrations = async (): Promise<Contract[]> =>
-  (await request<ApiRegistration[]>('/api/dangkygoitap/admin')).map((r) => ({
+  (await request<ApiRegistration[]>('dangkygoitap/admin')).map((r) => ({
     id: r.DangKyID,
     code: `#QA-CTR-${r.DangKyID}`,
     time: formatDate(r.NgayDangKy, true),
+    createdAt: r.NgayDangKy,
     member: r.HoTen,
     memberId: memberCode(r.HoiVienID),
     memberNumericId: Number(r.HoiVienID),
     phone: r.SoDienThoai || '',
-    age: 0,
-    cccd: '—',
     packageName: r.TenGoi,
-    coach: `${r.SoThang}+${r.ThangTang} tháng · còn ${r.SoNgayConLai} ngày`,
-    branch: '—',
+    durationLabel: `${r.SoThang}${r.ThangTang ? `+${r.ThangTang}` : ''} tháng · còn ${r.SoNgayConLai} ngày`,
     value: Number(r.GiaThanhToan),
     listPrice: Number(r.GiaThanhToan),
     discount: 0,
@@ -81,16 +74,14 @@ export const getRegistrations = async (): Promise<Contract[]> =>
     daysLeft: Number(r.SoNgayConLai),
   }))
 export const renewRegistration = (id: number) =>
-  request<{ message: string }>(`/api/dangkygoitap/${id}/renew`, {
+  request<{ message: string }>(`dangkygoitap/${id}/renew`, {
     method: 'POST',
   })
 export const confirmPayment = (id: number) =>
-  request<{ message: string }>(`/api/thanhtoan/${id}/confirm`, {
+  request<{ message: string }>(`thanhtoan/${id}/confirm`, {
     method: 'POST',
   })
 export const cancelPayment = (paymentId: number) =>
-  request<{ message: string }>(`/api/thanhtoan/${paymentId}/cancel`, {
+  request<{ message: string }>(`thanhtoan/${paymentId}/cancel`, {
     method: 'POST',
   })
-import { adminFetch } from './auth'
-import { formatDate, memberCode } from './members'

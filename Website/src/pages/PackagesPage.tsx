@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { MetricCard, Modal } from '../components/AdminLayout'
 import { Pagination } from '../components/MemberUi'
 import { money } from '../data/admin-utils'
@@ -12,17 +12,9 @@ import {
   type PackageDurationAdmin,
 } from '../services/packages'
 
-const categories = [
-  ['all', 'TẤT CẢ GÓI'],
-  ['system', 'TOÀN HỆ THỐNG ALL-ACCESS'],
-  ['single', 'CƠ SỞ ĐƠN LẺ SINGLE'],
-  ['pt', 'HLV CÁ NHÂN PT 1-1'],
-  ['trial', 'TRẢI NGHIỆM & TRIAL'],
-]
 const emptyPackage: GymPackage = {
   id: 0,
   name: '',
-  category: 'all',
   badge: 'NEW PACKAGE',
   durations: [1, 3, 6, 12].map((months) => ({
     months,
@@ -41,13 +33,15 @@ export default function PackagesPage() {
   const [packages, setPackages] = useState<GymPackage[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [category, setCategory] = useState('all')
   const [search, setSearch] = useState('')
   const [duration, setDuration] = useState('all')
   const [status, setStatus] = useState('all')
   const [page, setPage] = useState(1)
   const pageSize = 6
   const [editing, setEditing] = useState<GymPackage | null>(null)
+  const [deleting, setDeleting] = useState<GymPackage | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [toast, setToast] = useState('')
   const notify = (message: string) => {
     setToast(message)
@@ -57,10 +51,6 @@ export default function PackagesPage() {
     () =>
       packages.filter(
         (p) =>
-          (category === 'all' ||
-            (category === 'system'
-              ? p.category === 'all'
-              : p.category === category)) &&
           (!search ||
             `${p.name} ${p.features.map((f) => `${f.name} ${f.description}`).join(' ')}`
               .toLowerCase()
@@ -68,7 +58,7 @@ export default function PackagesPage() {
           (duration === 'all' || p.durations.some((d) => d.active && d.months === +duration)) &&
           (status === 'all' || p.active === (status === 'active'))
       ),
-    [packages, category, search, duration, status]
+    [packages, search, duration, status]
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pages)
@@ -77,6 +67,8 @@ export default function PackagesPage() {
     currentPage * pageSize
   )
   const durationOptions = [...new Set(packages.flatMap((p) => p.durations.filter((d) => d.active).map((d) => d.months)))].sort((a, b) => a - b)
+  const totalActiveMembers = packages.reduce((sum, p) => sum + p.members, 0)
+  const totalActiveDurations = packages.reduce((sum, p) => sum + p.durations.filter((d) => d.active).length, 0)
   const load = async () => {
     try {
       setPackages(await getPackages())
@@ -92,21 +84,31 @@ export default function PackagesPage() {
     void load()
   }, [])
   const save = async (value: GymPackage) => {
-    try {
-      await savePackage(value)
-      await load()
-    } catch (e) {
-      notify(e instanceof Error ? e.message : 'Không thể lưu gói tập')
-      return
-    }
+    await savePackage(value)
+    await load()
     setEditing(null)
     notify(value.id ? 'Đã cập nhật gói tập' : 'Đã thêm gói tập mới')
+  }
+  const confirmDelete = async () => {
+    if (!deleting || deleteBusy) return
+    setDeleteBusy(true)
+    setDeleteError('')
+    try {
+      const result = await deletePackage(deleting.id)
+      await load()
+      setDeleting(null)
+      notify(result.message)
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : 'Không thể xóa gói tập')
+    } finally {
+      setDeleteBusy(false)
+    }
   }
   return (
     <div className="admin-page packages-page">
       <PageHeader
-        onPdf={() => notify('Chức năng sẽ kết nối backend sau')}
-        onPromo={() => notify('Chưa có API cấu hình khuyến mãi')}
+        loading={loading}
+        onRefresh={() => void load()}
         onCreate={() => setEditing(emptyPackage)}
       />
       <section className="metrics-grid">
@@ -127,33 +129,19 @@ export default function PackagesPage() {
           tone="mint"
         />
         <MetricCard
-          label="DOANH THU BÁN GÓI"
-          value="—"
-          note="Chưa có API báo cáo doanh thu"
+          label="HỘI VIÊN ĐANG SỬ DỤNG GÓI"
+          value={totalActiveMembers.toLocaleString('vi-VN')}
+          note="Tổng lượt đăng ký ACTIVE hiện hành"
           tone="cyan"
         />
         <MetricCard
-          label="TỶ LỆ GIA HẠN TRUNG BÌNH"
-          value="—"
-          note="Chưa có dữ liệu tỷ lệ gia hạn"
+          label="MỐC THỜI HẠN ĐANG BÁN"
+          value={`${totalActiveDurations} Mốc`}
+          note={`Trên ${packages.length} gói tập trong hệ thống`}
           tone="mint"
         />
       </section>
       <section className="filter-panel">
-        <div className="chips">
-          {categories.map(([key, label]) => (
-            <button
-              className={category === key ? 'selected' : ''}
-              onClick={() => {
-                setCategory(key)
-                setPage(1)
-              }}
-              key={key}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         <div className="filter-row">
           <label>
             ⌕
@@ -163,26 +151,32 @@ export default function PackagesPage() {
                 setSearch(e.target.value)
                 setPage(1)
               }}
-              placeholder="Tìm tên gói, tiện ích..."
+              placeholder="Tìm tên gói, quyền lợi..."
             />
           </label>
           <select
             value={duration}
-            onChange={(e) => setDuration(e.target.value)}
+            onChange={(e) => {
+              setDuration(e.target.value)
+              setPage(1)
+            }}
           >
             <option value="all">Thời hạn: Tất cả thời hạn</option>
             {durationOptions.map((months) => (
               <option value={months} key={months}>{months} tháng</option>
             ))}
           </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value)
+              setPage(1)
+            }}
+          >
             <option value="all">Trạng thái: Tất cả</option>
             <option value="active">Đang kích hoạt</option>
             <option value="paused">Đã tạm dừng</option>
           </select>
-          <button onClick={() => notify('Bộ lọc hiện tại đã được áp dụng')}>
-            ☷ Bộ lọc nâng cao
-          </button>
         </div>
       </section>
       {loading && <div className="empty-state">Đang tải dữ liệu...</div>}
@@ -197,14 +191,10 @@ export default function PackagesPage() {
                 .then(setEditing)
                 .catch((e) => notify(e.message))
             }}
-            onDuplicate={() => {
-              void deletePackage(item.id)
-                .then((result) => load().then(() => notify(result.message)))
-                .catch((e) => notify(e.message))
+            onDelete={() => {
+              setDeleteError('')
+              setDeleting(item)
             }}
-            onReport={() =>
-              notify(`Gói ${item.name} có ${item.members} hội viên ACTIVE`)
-            }
             onToggle={() => {
               void setPackageStatus(item.id, !item.active)
                 .then(load)
@@ -216,7 +206,6 @@ export default function PackagesPage() {
       {!shown.length && (
         <div className="empty-state">Không tìm thấy gói tập phù hợp.</div>
       )}
-      <BenefitMatrix />
       <Pagination
         page={currentPage}
         total={filtered.length}
@@ -225,10 +214,49 @@ export default function PackagesPage() {
       />
       {editing && (
         <PackageForm
+          key={editing.id}
           value={editing}
           onClose={() => setEditing(null)}
           onSave={save}
         />
+      )}
+      {deleting && (
+        <Modal
+          title="Xác nhận xóa gói tập"
+          onClose={() => {
+            if (!deleteBusy) setDeleting(null)
+          }}
+        >
+          <p>
+            Bạn có chắc chắn muốn xóa gói <b>{deleting.name}</b>?{' '}
+            {deleting.members > 0
+              ? `Gói này hiện có ${deleting.members} hội viên đang sử dụng.`
+              : 'Thao tác này không thể hoàn tác.'}
+          </p>
+          {deleteError && (
+            <div className="empty-state" role="alert">
+              {deleteError}
+            </div>
+          )}
+          <footer className="modal-actions">
+            <button
+              type="button"
+              autoFocus
+              disabled={deleteBusy}
+              onClick={() => setDeleting(null)}
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={deleteBusy}
+              onClick={() => void confirmDelete()}
+            >
+              {deleteBusy ? 'Đang xóa…' : 'Xác nhận xóa'}
+            </button>
+          </footer>
+        </Modal>
       )}
       {toast && <div className="toast">✓ {toast}</div>}
     </div>
@@ -236,12 +264,12 @@ export default function PackagesPage() {
 }
 
 function PageHeader({
-  onPdf,
-  onPromo,
+  loading,
+  onRefresh,
   onCreate,
 }: {
-  onPdf: () => void
-  onPromo: () => void
+  loading: boolean
+  onRefresh: () => void
   onCreate: () => void
 }) {
   return (
@@ -256,9 +284,10 @@ function PageHeader({
         </h1>
       </div>
       <div className="heading-actions">
-        <button onClick={onPdf}>▣ Xuất bảng giá PDF</button>
-        <button onClick={onPromo}>% Cấu hình khuyến mãi</button>
-        <button className="primary" onClick={onCreate}>
+        <button type="button" disabled={loading} onClick={onRefresh}>
+          ↻ Làm mới
+        </button>
+        <button type="button" className="primary" onClick={onCreate}>
           ＋ Tạo gói tập mới
         </button>
       </div>
@@ -268,14 +297,12 @@ function PageHeader({
 function PackageCard({
   item,
   onEdit,
-  onDuplicate,
-  onReport,
+  onDelete,
   onToggle,
 }: {
   item: GymPackage
   onEdit: () => void
-  onDuplicate: () => void
-  onReport: () => void
+  onDelete: () => void
   onToggle: () => void
 }) {
   const activeDurations = item.durations.filter((d) => d.active).sort((a, b) => a.months - b.months)
@@ -288,6 +315,7 @@ function PackageCard({
           <h2>{item.name}</h2>
         </div>
         <button
+          type="button"
           aria-label="Đổi trạng thái"
           className={`toggle ${item.active ? 'on' : ''}`}
           onClick={onToggle}
@@ -305,7 +333,7 @@ function PackageCard({
       <ul>
         {item.features.map((f, i) => (
           <li key={f.id ?? i}>
-            <b>{['◉', '♧', '▣', '♙'][i]}</b>
+            <b>{['◉', '♧', '▣', '♙'][i % 4]}</b>
             {f.name}
           </li>
         ))}
@@ -318,16 +346,14 @@ function PackageCard({
           </span>
         </div>
         <nav>
-          <button title="Chỉnh sửa" onClick={onEdit}>
+          <button type="button" title="Chỉnh sửa" onClick={onEdit}>
             Chỉnh sửa
           </button>
-          <button title="Xóa hoặc ngừng hoạt động" onClick={onDuplicate}>
+          <button type="button" title="Xóa hoặc ngừng hoạt động" onClick={onDelete}>
             Xóa
           </button>
-          <button title="Báo cáo" onClick={onReport}>
-            Báo cáo
-          </button>
           <button
+            type="button"
             title={item.active ? 'Tạm dừng' : 'Kích hoạt'}
             onClick={onToggle}
           >
@@ -338,69 +364,6 @@ function PackageCard({
     </article>
   )
 }
-function BenefitMatrix() {
-  return (
-    <section className="benefit">
-      <header>
-        <div>
-          <h2>MA TRẬN QUYỀN LỢI & PHÂN TẦNG HỘI VIÊN</h2>
-          <p>
-            Bản quy chiếu phân tầng kiểm soát cửa QR tự động theo từng hạng thẻ
-          </p>
-        </div>
-        <b>● ĐÃ ĐỒNG BỘ 4 CLB</b>
-      </header>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              {[
-                'HẠNG THẺ HỘI VIÊN',
-                'SỐ CƠ SỞ ÁP DỤNG',
-                'KHUNG GIỜ CHECK-IN',
-                'KHĂN TẬP & ĐỒ DÙNG',
-                'LOCKER',
-                'SAUNA & JACUZZI',
-                'KHÁCH ĐI KÈM',
-              ].map((x) => (
-                <th key={x}>{x}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th>♢ Diamond VIP</th>
-              <td>Toàn bộ 04 Cơ sở</td>
-              <td>24/7 (Không giới hạn)</td>
-              <td>Khăn tắm sợi tre VIP trọn gói</td>
-              <td>Tủ riêng cố định gần tân</td>
-              <td>VIP Jacuzzi + Sauna tuyết</td>
-              <td>01 Khách/tháng</td>
-            </tr>
-            <tr>
-              <th>◉ Platinum Pro</th>
-              <td>Toàn bộ 04 Cơ sở</td>
-              <td>06:00 – 23:00</td>
-              <td>01 Khăn tập mỗi buổi</td>
-              <td>Locker thẻ thông minh</td>
-              <td>Phòng xông hơi tiêu chuẩn</td>
-              <td>Không bao gồm</td>
-            </tr>
-            <tr>
-              <th>⚒ Classic & Off-Peak</th>
-              <td>01 Cơ sở đăng ký</td>
-              <td>Theo khung giờ gói</td>
-              <td>Tự túc hoặc thuê</td>
-              <td>Locker có mã pin</td>
-              <td>Không bao gồm</td>
-              <td>Không bao gồm</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
 function PackageForm({
   value,
   onClose,
@@ -408,51 +371,62 @@ function PackageForm({
 }: {
   value: GymPackage
   onClose: () => void
-  onSave: (v: GymPackage) => void
+  onSave: (v: GymPackage) => Promise<void>
 }) {
   const [form, setForm] = useState(value)
   const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const field = (
     key: keyof GymPackage,
     val: string | number | boolean
   ) => setForm({ ...form, [key]: val })
   const durationField = (index: number, patch: Partial<PackageDurationAdmin>) =>
     setForm({ ...form, durations: form.durations.map((row, i) => i === index ? { ...row, ...patch } : row) })
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (savingRef.current) return
     if (!form.durations.length || form.durations.some((row) => !Number.isInteger(row.months) || row.months <= 0 || !Number.isInteger(row.bonusMonths) || row.bonusMonths < 0 || !Number.isFinite(row.originalPrice) || row.originalPrice < 0 || !Number.isFinite(row.salePrice) || row.salePrice < 0)) return setFormError('Mỗi mốc phải có số tháng nguyên > 0, tháng tặng và giá >= 0.')
     if (new Set(form.durations.map((row) => row.months)).size !== form.durations.length) return setFormError('Không được trùng số tháng.')
     if (form.active && !form.durations.some((row) => row.active)) return setFormError('Gói ACTIVE phải có ít nhất một mốc ACTIVE.')
-    setFormError('')
     if (form.features.some((feature) => !feature.name.trim())) return setFormError('Vui lòng nhập tên quyền lợi hoặc xóa dòng trống.')
-    onSave({ ...form, features: form.features.map((feature) => ({ ...feature, name: feature.name.trim(), description: feature.description.trim() })) })
+    setFormError('')
+    savingRef.current = true
+    setSaving(true)
+    try {
+      await onSave({
+        ...form,
+        features: form.features.map((feature) => ({
+          ...feature,
+          name: feature.name.trim(),
+          description: feature.description.trim(),
+        })),
+      })
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Không thể lưu gói tập')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
   return (
     <Modal
       title={value.id ? 'CHỈNH SỬA GÓI TẬP' : 'TẠO GÓI TẬP MỚI'}
-      onClose={onClose}
+      onClose={() => {
+        if (!savingRef.current) onClose()
+      }}
     >
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <div className="form-grid">
-          <label>
+          <label className="full">
             Tên gói
             <input
+              autoFocus
               required
+              disabled={saving}
               value={form.name}
               onChange={(e) => field('name', e.target.value)}
             />
-          </label>
-          <label>
-            Loại gói
-            <select
-              value={form.category}
-              onChange={(e) => field('category', e.target.value)}
-            >
-              <option value="all">Toàn hệ thống</option>
-              <option value="single">Cơ sở đơn lẻ</option>
-              <option value="pt">HLV cá nhân</option>
-              <option value="trial">Trải nghiệm</option>
-            </select>
           </label>
           <div className="full package-duration-section">
             <b>CÁC MỐC THỜI HẠN</b>
@@ -636,12 +610,14 @@ function PackageForm({
             </button>
           </div>
         </div>
-        {formError && <div className="empty-state">{formError}</div>}
+        {formError && <div className="empty-state" role="alert">{formError}</div>}
         <footer className="modal-actions">
-          <button type="button" onClick={onClose}>
+          <button type="button" disabled={saving} onClick={onClose}>
             Hủy
           </button>
-          <button className="primary">Lưu gói</button>
+          <button className="primary" disabled={saving}>
+            {saving ? 'Đang lưu…' : 'Lưu gói'}
+          </button>
         </footer>
       </form>
     </Modal>

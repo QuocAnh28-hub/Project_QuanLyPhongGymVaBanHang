@@ -11,8 +11,6 @@ const DEFAULT_SETTINGS = {
   CooldownSeconds: 5,
 };
 
-let schemaPromise = null;
-
 function appError(status, code, message, extra = {}) {
   return Object.assign(new Error(message), { status, code, ...extra });
 }
@@ -57,91 +55,9 @@ function normalizeSettingsRow(row = {}) {
   };
 }
 
+// Schema provisioning lives in database/migrations/006_face_checkin.sql & CSDL.sql.
 async function ensureFaceSchema() {
-  if (schemaPromise) return schemaPromise;
-  schemaPromise = (async () => {
-    const q = db.promise();
-    await q.query(`
-      CREATE TABLE IF NOT EXISTS cauhinhcheckin (
-        ConfigID TINYINT PRIMARY KEY,
-        FaceMode ENUM('OFF', 'FACE_VERIFY', 'FACE_AUTO') NOT NULL DEFAULT 'OFF',
-        QrEnabled TINYINT(1) NOT NULL DEFAULT 1,
-        SimilarityThreshold DECIMAL(5,2) NOT NULL DEFAULT 70.00,
-        DistanceThreshold DECIMAL(6,4) NOT NULL DEFAULT 0.5500,
-        AutoCapture TINYINT(1) NOT NULL DEFAULT 1,
-        RequiredStableHits INT NOT NULL DEFAULT 2,
-        CooldownSeconds INT NOT NULL DEFAULT 5,
-        UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      )
-    `);
-    const [qrSettingCols] = await q.query(`
-      SELECT 1 FROM information_schema.columns
-      WHERE table_schema = DATABASE() AND table_name = 'cauhinhcheckin' AND column_name = 'QrEnabled'
-      LIMIT 1
-    `);
-    if (!qrSettingCols.length) {
-      await q.query('ALTER TABLE cauhinhcheckin ADD COLUMN QrEnabled TINYINT(1) NOT NULL DEFAULT 1 AFTER FaceMode');
-    }
-    await q.query(`
-      INSERT IGNORE INTO cauhinhcheckin
-        (ConfigID, FaceMode, QrEnabled, SimilarityThreshold, DistanceThreshold, AutoCapture, RequiredStableHits, CooldownSeconds)
-      VALUES (1, 'OFF', 1, 70.00, 0.5500, 1, 2, 5)
-    `);
-    await q.query(`
-      CREATE TABLE IF NOT EXISTS hoivienkhuonmat (
-        HoiVienID INT PRIMARY KEY,
-        EmbeddingJson LONGTEXT NOT NULL,
-        AnhNguon VARCHAR(255) NULL,
-        UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        CONSTRAINT FK_HoiVienKhuonMat_HoiVien
-          FOREIGN KEY (HoiVienID) REFERENCES hoivien(HoiVienID)
-          ON DELETE CASCADE ON UPDATE CASCADE
-      )
-    `);
-    await q.query(`
-      CREATE TABLE IF NOT EXISTS nhatkynhandien (
-        LogID INT AUTO_INCREMENT PRIMARY KEY,
-        HoiVienID INT NULL,
-        KetQua ENUM('SUCCESS', 'REJECTED') NOT NULL,
-        DoTuongDong DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-        KhoangCach DECIMAL(6,4) NOT NULL DEFAULT 1.0000,
-        LyDo VARCHAR(255) NOT NULL,
-        CheDo VARCHAR(30) NOT NULL DEFAULT 'FACE_VERIFY',
-        ThoiGian DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX IX_NhatKyNhanDien_ThoiGian (ThoiGian),
-        CONSTRAINT FK_NhatKyNhanDien_HoiVien
-          FOREIGN KEY (HoiVienID) REFERENCES hoivien(HoiVienID)
-          ON DELETE SET NULL ON UPDATE CASCADE
-      )
-    `);
-    await q.query(`
-      DELETE km FROM hoivienkhuonmat km
-      INNER JOIN hoivien hv ON hv.HoiVienID = km.HoiVienID
-      WHERE hv.AnhDaiDien IS NULL OR hv.AnhDaiDien = '' OR km.AnhNguon IS NULL OR km.AnhNguon <> hv.AnhDaiDien
-    `);
-
-    const [qrCols] = await q.query(`
-      SELECT IS_NULLABLE FROM information_schema.columns
-      WHERE table_schema = DATABASE() AND table_name = 'checkin' AND column_name = 'MaQRID'
-      LIMIT 1
-    `);
-    if (qrCols[0]?.IS_NULLABLE === 'NO') {
-      await q.query('ALTER TABLE checkin MODIFY COLUMN MaQRID INT NULL');
-    }
-
-    const [methodCols] = await q.query(`
-      SELECT 1 FROM information_schema.columns
-      WHERE table_schema = DATABASE() AND table_name = 'checkin' AND column_name = 'PhuongThuc'
-      LIMIT 1
-    `);
-    if (!methodCols.length) {
-      await q.query("ALTER TABLE checkin ADD COLUMN PhuongThuc VARCHAR(20) NOT NULL DEFAULT 'QR'");
-    }
-  })().catch((error) => {
-    schemaPromise = null;
-    throw error;
-  });
-  return schemaPromise;
+  return undefined;
 }
 
 function validateDescriptor(input) {
@@ -525,11 +441,17 @@ const FaceCheckin = {
     }
 
     const distance = Number(best.distance.toFixed(4));
-    const similarity = computeSimilarity(distance, settings.DistanceThreshold);
-    const isMatch = distance <= settings.DistanceThreshold && similarity >= settings.SimilarityThreshold;
+    // Anchor similarity percentage to the calibrated default curve so DistanceThreshold
+    // acts as an independent Euclidean distance cap without distorting similarity %.
+    const similarity = computeSimilarity(distance, DEFAULT_SETTINGS.DistanceThreshold);
+    const withinDistance = distance <= settings.DistanceThreshold;
+    const withinSimilarity = similarity >= settings.SimilarityThreshold;
+    const isMatch = withinDistance && withinSimilarity;
 
     if (!isMatch) {
-      const reason = `Khuôn mặt không khớp dữ liệu hội viên (độ tương đồng ${similarity.toFixed(1)}% < ${settings.SimilarityThreshold}%).`;
+      const reason = !withinDistance && withinSimilarity
+        ? `Khuôn mặt chưa đạt ngưỡng khoảng cách (${distance.toFixed(4)} > ${settings.DistanceThreshold.toFixed(2)}).`
+        : `Khuôn mặt không khớp dữ liệu hội viên (độ tương đồng ${similarity.toFixed(1)}% < ${settings.SimilarityThreshold}%).`;
       await writeFaceLog(q, { status: 'REJECTED', similarity, distance, reason, mode: settings.FaceMode });
       return {
         matched: false,

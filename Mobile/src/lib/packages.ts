@@ -52,7 +52,6 @@ export type GymPackage = {
   policies: readonly (typeof diamondPackage.policies)[number][];
   accessHours?: { from: string; to: string };
   availability: Availability;
-  requiresStudentVerification?: boolean;
   popular?: boolean;
 };
 
@@ -187,7 +186,6 @@ export const packages: readonly GymPackage[] = [
     description: 'Ưu đãi dành cho học sinh, sinh viên có thẻ còn hiệu lực.',
     durations: durations(350000),
     availability: 'active',
-    requiresStudentVerification: true,
     accessHours: { from: '08:00', to: '17:00' },
     privileges: [
       privilege('hours', undefined, 'Tập 08:00 - 17:00'),

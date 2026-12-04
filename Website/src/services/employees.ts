@@ -1,4 +1,6 @@
-import { catalogRequest } from './catalog'
+import { apiRequest } from './api'
+import { readStoredSession } from './auth'
+
 export type Employee = {
   NhanVienID: number
   TaiKhoanID: number
@@ -15,15 +17,7 @@ export type Employee = {
   TrangThaiTaiKhoan: string
 }
 export function employeeSession() {
-  try {
-    return JSON.parse(
-      localStorage.getItem('qa-admin-session') ||
-        sessionStorage.getItem('qa-admin-session') ||
-        'null'
-    ) as { token: string; account: { TaiKhoanID: number } } | null
-  } catch {
-    return null
-  }
+  return readStoredSession()
 }
 export async function employeeRequest<T>(
   path = '',
@@ -32,9 +26,9 @@ export async function employeeRequest<T>(
   const session = employeeSession()
   if (!session?.token)
     throw new Error('Vui lòng đăng nhập lại bằng tài khoản Admin.')
-  return catalogRequest<T>(`auth/admin/employees${path}`, {
+  return apiRequest<T>(`auth/admin/employees${path}`, {
     ...options,
-    headers: { Authorization: `Bearer ${session.token}` },
+    headers: { Authorization: `Bearer ${session.token}`, ...options.headers },
   })
 }
 export const loadEmployees = async (signal: AbortSignal) => {

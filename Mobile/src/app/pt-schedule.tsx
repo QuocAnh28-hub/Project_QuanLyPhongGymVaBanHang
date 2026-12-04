@@ -2,8 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +34,7 @@ export default function PTScheduleScreen() {
   const { user } = useAuth();
   const accountId = user?.accountId;
   const [bookings, setBookings] = useState<ApiPTBooking[]>();
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -39,6 +43,7 @@ export default function PTScheduleScreen() {
     if (!accountId) {
       setBookings([]);
       setError('Không tìm thấy tài khoản đăng nhập.');
+      setRefreshing(false);
       return;
     }
     try {
@@ -52,6 +57,8 @@ export default function PTScheduleScreen() {
           ? loadError.message
           : 'Không tải được lịch thuê PT.'
       );
+    } finally {
+      setRefreshing(false);
     }
   }, [accountId]);
 
@@ -61,32 +68,46 @@ export default function PTScheduleScreen() {
     }, [load])
   );
 
+  function notifyAlert(title: string, message: string) {
+    if (Platform.OS === 'web' && typeof globalThis.alert === 'function') {
+      globalThis.alert(`${title}: ${message}`);
+      return;
+    }
+    Alert.alert(title, message);
+  }
+
+  async function performCancel(booking: ApiPTBooking) {
+    if (!user?.accountId || cancelling) return;
+    setCancelling(booking.ThuePTID);
+    try {
+      await cancelPTBooking({
+        accountId: user.accountId,
+        bookingId: booking.ThuePTID,
+      });
+      await load();
+    } catch (cancelError) {
+      notifyAlert(
+        'Không thể hủy',
+        cancelError instanceof Error ? cancelError.message : 'Vui lòng thử lại.'
+      );
+    } finally {
+      setCancelling(null);
+    }
+  }
+
   function askCancel(booking: ApiPTBooking) {
+    if (Platform.OS === 'web' && typeof globalThis.confirm === 'function') {
+      if (globalThis.confirm(`Bạn muốn hủy lịch với ${booking.HoTenPT}?`)) {
+        void performCancel(booking);
+      }
+      return;
+    }
     Alert.alert('Hủy lịch PT', `Bạn muốn hủy lịch với ${booking.HoTenPT}?`, [
       { text: 'Không', style: 'cancel' },
       {
         text: 'Hủy lịch',
         style: 'destructive',
-        onPress: async () => {
-          if (!user?.accountId || cancelling) return;
-          setCancelling(booking.ThuePTID);
-          try {
-            await cancelPTBooking({
-              accountId: user.accountId,
-              bookingId: booking.ThuePTID,
-            });
-            await load();
-          } catch (cancelError) {
-            Alert.alert(
-              'Không thể hủy',
-              cancelError instanceof Error
-                ? cancelError.message
-                : 'Vui lòng thử lại.'
-            );
-          } finally {
-            setCancelling(null);
-          }
-        },
+        onPress: () => void performCancel(booking),
       },
     ]);
   }
@@ -97,28 +118,54 @@ export default function PTScheduleScreen() {
         <Pressable
           style={s.icon}
           onPress={() =>
-            router.canGoBack() ? router.back() : router.replace('/profile')
+            router.canGoBack()
+              ? router.back()
+              : router.replace('/(tabs)/profile')
           }
         >
           <Ionicons name="arrow-back" color="#eef4e8" size={21} />
         </Pressable>
         <Text style={s.headerTitle}>LỊCH THUÊ PT</Text>
-        <Pressable style={s.add} onPress={() => router.push('/pt')}>
+        <Pressable style={s.add} onPress={() => router.push('/(tabs)/pt')}>
           <Ionicons name="add" color="#182000" size={22} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor="#d9ff00"
+            onRefresh={() => {
+              setRefreshing(true);
+              void load();
+            }}
+          />
+        }
+      >
         <Text style={s.kicker}>DỮ LIỆU TỪ HỆ THỐNG</Text>
         <Text style={s.title}>LỊCH PT CỦA TÔI</Text>
         {bookings === undefined ? (
-          <Text style={s.center}>Đang tải lịch PT...</Text>
+          <ActivityIndicator color="#d9ff00" style={{ marginTop: 20 }} />
         ) : null}
-        {error ? <Text style={s.error}>{error}</Text> : null}
+        {error ? (
+          <Pressable
+            onPress={() => {
+              setBookings(undefined);
+              void load();
+            }}
+          >
+            <Text style={s.error}>{error} (Chạm để thử lại)</Text>
+          </Pressable>
+        ) : null}
         {bookings && !bookings.length && !error ? (
           <View style={s.empty}>
             <Ionicons name="calendar-outline" color="#d9ff00" size={36} />
             <Text style={s.cardTitle}>Bạn chưa có lịch thuê PT</Text>
-            <Pressable style={s.primary} onPress={() => router.push('/pt')}>
+            <Pressable
+              style={s.primary}
+              onPress={() => router.push('/(tabs)/pt')}
+            >
               <Text style={s.primaryText}>CHỌN HUẤN LUYỆN VIÊN</Text>
             </Pressable>
           </View>

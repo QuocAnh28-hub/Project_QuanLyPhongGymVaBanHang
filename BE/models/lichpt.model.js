@@ -74,25 +74,39 @@ Lichpt.insert = (lichpt, callback) => {
   });
 };
 
+function notFoundError() {
+  const error = new Error('Không tìm thấy lịch PT');
+  error.status = 404;
+  error.code = 'SCHEDULE_NOT_FOUND';
+  return error;
+}
+
+function resolveMutationFailure(LichPTID, callback) {
+  db.query('SELECT LichPTID FROM lichpt WHERE LichPTID = ? LIMIT 1', [LichPTID], (findErr, rows) => {
+    if (findErr) return callback(findErr);
+    return callback(rows?.length ? lockedError() : notFoundError());
+  });
+}
+
 Lichpt.update = (lichpt, LichPTID, callback) => {
   const sqlString = `UPDATE lichpt SET ? WHERE LichPTID = ?
-    AND NOT EXISTS (SELECT 1 FROM thuept WHERE thuept.LichPTID = lichpt.LichPTID)`;
+    AND NOT EXISTS (SELECT 1 FROM thuept WHERE thuept.LichPTID = lichpt.LichPTID AND thuept.TrangThai <> 'CANCELLED')`;
   db.query(sqlString, [lichpt, LichPTID], (err, res) => {
     if (err) {
       return callback(err);
     }
-    if (res.affectedRows !== 1) return callback(lockedError());
+    if (res.affectedRows !== 1) return resolveMutationFailure(LichPTID, callback);
     callback(null, { message: "Cập nhật lichpt thành công" });
   });
 };
 
 Lichpt.delete = (LichPTID, callback) => {
   db.query(`DELETE FROM lichpt WHERE LichPTID = ?
-    AND NOT EXISTS (SELECT 1 FROM thuept WHERE thuept.LichPTID = lichpt.LichPTID)`, [LichPTID], (err, res) => {
+    AND NOT EXISTS (SELECT 1 FROM thuept WHERE thuept.LichPTID = lichpt.LichPTID AND thuept.TrangThai <> 'CANCELLED')`, [LichPTID], (err, res) => {
     if (err) {
       return callback(err);
     }
-    if (res.affectedRows !== 1) return callback(lockedError());
+    if (res.affectedRows !== 1) return resolveMutationFailure(LichPTID, callback);
     callback(null, { message: "Xóa lichpt thành công" });
   });
 };

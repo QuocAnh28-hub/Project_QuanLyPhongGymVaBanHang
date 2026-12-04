@@ -1,4 +1,5 @@
 import { baseUrl } from './account-api';
+import { resolveMediaUrl } from './media-url';
 
 export type GymEquipment = {
   MayTapID: number;
@@ -20,7 +21,5 @@ export async function getGymEquipment(signal?: AbortSignal): Promise<GymEquipmen
   return data;
 }
 export function equipmentImageUrl(path: string | null) {
-  if (!path) return undefined;
-  if (/^https?:\/\//i.test(path)) return path;
-  return path.startsWith('/uploads/') ? new URL(path, baseUrl).href : undefined;
+  return resolveMediaUrl(path) ?? undefined;
 }

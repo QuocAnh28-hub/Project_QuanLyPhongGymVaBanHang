@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import PersonAvatar from '../components/PersonAvatar'
+import { searchText } from '../services/catalog'
 import {
   exportCsv,
   formatDate,
@@ -21,18 +22,13 @@ export default function MemberList({
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const members = data || []
-  const normalize = (value: string) =>
-    value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .toLowerCase()
+  const query = searchText(search)
   const filtered = members.filter(
     (m) =>
       (!status || m.TrangThai === status) &&
-      normalize(
+      searchText(
         `${m.HoTen} ${m.SoDienThoai || ''} ${m.Email || ''} ${memberCode(m.HoiVienID)}`
-      ).includes(normalize(search.trim()))
+      ).includes(query)
   )
   const currentPage = Math.min(
     page,

@@ -52,7 +52,13 @@ export default function PasswordChangeScreen() {
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.content}>
-        <Pressable onPress={() => router.back()}>
+        <Pressable
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace('/(tabs)/profile')
+          }
+        >
           <Text style={s.back}>‹ QUAY LẠI</Text>
         </Pressable>
         <Text style={s.title}>ĐỔI MẬT KHẨU</Text>

@@ -37,22 +37,98 @@ Donhang.getAll = (callback) => {
   });
 };
 
+Donhang.getAdminOverview = async () => {
+  const pool = db.promise();
+  const [[orders], [members], [products]] = await Promise.all([
+    pool.query('SELECT * FROM `donhang` ORDER BY `DonHangID` DESC'),
+    pool.query('SELECT `HoiVienID`, `TaiKhoanID`, `HoTen`, `SoDienThoai`, `Email`, `TrangThai` FROM `hoivien`'),
+    pool.query('SELECT `SanPhamID`, `TenSanPham`, `DonViTinh`, `GiaBan`, `HinhAnh`, `TrangThai` FROM `sanpham`'),
+  ]);
+  return { orders, members, products };
+};
+
+Donhang.getDetailById = async (DonHangID) => {
+  const pool = db.promise();
+  const [rows] = await pool.query(
+    `SELECT o.DonHangID, o.HoiVienID, o.NgayDat, o.TongTien, o.TrangThai, o.DiaChiGiaoHang, o.GhiChu,
+            x.TenNguoiNhan, x.SoDienThoai AS CheckoutPhone, x.CachNhan, x.PhiVanChuyen,
+            t.PhuongThucThanhToan, t.TrangThai AS TrangThaiThanhToan, h.HoaDonID
+     FROM donhang o
+     LEFT JOIN shopcheckout x ON x.DonHangID = o.DonHangID
+     LEFT JOIN thanhtoan t ON t.ThanhToanID = x.ThanhToanID
+     LEFT JOIN hoadon h ON h.ThanhToanID = t.ThanhToanID
+     WHERE o.DonHangID = ? LIMIT 1`,
+    [DonHangID],
+  );
+  if (!rows.length) return null;
+  const row = rows[0];
+  const order = {
+    DonHangID: row.DonHangID,
+    HoiVienID: row.HoiVienID,
+    NgayDat: row.NgayDat,
+    TongTien: row.TongTien,
+    TrangThai: row.TrangThai,
+    DiaChiGiaoHang: row.DiaChiGiaoHang,
+    GhiChu: row.GhiChu,
+  };
+  const [items] = await pool.query(
+    `SELECT c.ChiTietDonHangID, c.DonHangID, c.SanPhamID, c.KhoID, c.SoLuong, c.DonGia, c.ThanhTien,
+            s.TenSanPham, s.DonViTinh, s.HinhAnh
+     FROM chitietdonhang c
+     LEFT JOIN sanpham s ON s.SanPhamID = c.SanPhamID
+     WHERE c.DonHangID = ?
+     ORDER BY c.ChiTietDonHangID`,
+    [DonHangID],
+  );
+  const checkout = row.CachNhan
+    ? {
+        TenNguoiNhan: row.TenNguoiNhan,
+        SoDienThoai: row.CheckoutPhone,
+        CachNhan: row.CachNhan,
+        PhiVanChuyen: row.PhiVanChuyen,
+        TrangThaiThanhToan: row.TrangThaiThanhToan,
+        PhuongThucThanhToan: row.PhuongThucThanhToan,
+        HoaDonID: row.HoaDonID ?? null,
+      }
+    : null;
+  return {
+    order,
+    items,
+    checkout,
+    checkoutState: checkout ? 'linked' : 'unlinked',
+  };
+};
+
 Donhang.updateDelivery = (DonHangID, delivery, callback) => {
   db.query(
-    `UPDATE donhang SET DiaChiGiaoHang = ?, GhiChu = ?
-     WHERE DonHangID = ? AND TrangThai NOT IN ('COMPLETED', 'CANCELLED')`,
-    [delivery.DiaChiGiaoHang, delivery.GhiChu, DonHangID],
-    (error, result) => {
-      if (error) return callback(error);
-      if (result.affectedRows !== 1) {
-        return Donhang.getById(DonHangID, (findError, rows) => {
-          if (findError) return callback(findError);
-          callback(rows.length
-            ? appError(409, 'ORDER_FINISHED', 'Don hang da ket thuc')
-            : appError(404, 'ORDER_NOT_FOUND', 'Khong tim thay don hang'));
-        });
+    `SELECT o.DonHangID, o.TrangThai, x.CachNhan
+     FROM donhang o
+     LEFT JOIN shopcheckout x ON x.DonHangID = o.DonHangID
+     WHERE o.DonHangID = ? LIMIT 1`,
+    [DonHangID],
+    (lookupError, rows) => {
+      if (lookupError) return callback(lookupError);
+      if (!rows.length) return callback(appError(404, 'ORDER_NOT_FOUND', 'Khong tim thay don hang'));
+      if (['COMPLETED', 'CANCELLED'].includes(rows[0].TrangThai)) {
+        return callback(appError(409, 'ORDER_FINISHED', 'Don hang da ket thuc'));
       }
-      Donhang.getById(DonHangID, (findError, rows) => callback(findError, rows?.[0]));
+      const isPickup = rows[0].CachNhan === 'PICKUP';
+      const address = delivery.DiaChiGiaoHang ? String(delivery.DiaChiGiaoHang).trim() : '';
+      if (!isPickup && !address) {
+        return callback(appError(400, 'DELIVERY_ADDRESS_REQUIRED', 'Don giao hang can co dia chi giao hang'));
+      }
+      db.query(
+        `UPDATE donhang SET DiaChiGiaoHang = ?, GhiChu = ?
+         WHERE DonHangID = ? AND TrangThai NOT IN ('COMPLETED', 'CANCELLED')`,
+        [isPickup ? (address || null) : address, delivery.GhiChu, DonHangID],
+        (error, result) => {
+          if (error) return callback(error);
+          if (result.affectedRows !== 1) {
+            return callback(appError(409, 'ORDER_FINISHED', 'Don hang da ket thuc'));
+          }
+          Donhang.getById(DonHangID, (findError, updated) => callback(findError, updated?.[0]));
+        },
+      );
     },
   );
 };
@@ -69,7 +145,7 @@ Donhang.transitionStatus = (DonHangID, nextStatus, callback) => {
     try {
       await query.beginTransaction();
       const [orders] = await query.query(
-        `SELECT o.*, t.TrangThai AS TrangThaiThanhToan
+        `SELECT o.*, x.ThanhToanID, t.TrangThai AS TrangThaiThanhToan
          FROM donhang o
          LEFT JOIN shopcheckout x ON x.DonHangID = o.DonHangID
          LEFT JOIN thanhtoan t ON t.ThanhToanID = x.ThanhToanID
@@ -88,6 +164,15 @@ Donhang.transitionStatus = (DonHangID, nextStatus, callback) => {
         throw appError(409, 'PAYMENT_NOT_SUCCESSFUL', 'Thanh toan chua thanh cong');
       }
       await query.query('UPDATE donhang SET TrangThai = ? WHERE DonHangID = ?', [nextStatus, DonHangID]);
+      if (nextStatus === 'CANCELLED') {
+        await query.query(
+          `UPDATE thanhtoan t
+           INNER JOIN shopcheckout x ON x.ThanhToanID = t.ThanhToanID
+           SET t.TrangThai = 'CANCELLED'
+           WHERE x.DonHangID = ? AND t.TrangThai = 'PENDING'`,
+          [DonHangID],
+        );
+      }
       await query.commit();
       callback(null, { ...order, TrangThai: nextStatus }, order.TrangThai);
     } catch (error) {
@@ -96,35 +181,6 @@ Donhang.transitionStatus = (DonHangID, nextStatus, callback) => {
     } finally {
       connection.release();
     }
-  });
-};
-
-Donhang.insert = (donhang, callback) => {
-  const sqlString = "INSERT INTO `donhang` SET ?";
-  db.query(sqlString, donhang, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { DonHangID: res.insertId, ...donhang });
-  });
-};
-
-Donhang.update = (donhang, DonHangID, callback) => {
-  const sqlString = "UPDATE `donhang` SET ? WHERE `DonHangID` = ?";
-  db.query(sqlString, [donhang, DonHangID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật donhang thành công" });
-  });
-};
-
-Donhang.delete = (DonHangID, callback) => {
-  db.query("DELETE FROM `donhang` WHERE `DonHangID` = ?", [DonHangID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Xóa donhang thành công" });
   });
 };
 

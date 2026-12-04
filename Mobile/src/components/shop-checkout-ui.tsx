@@ -26,7 +26,9 @@ export function ShopPage({
           <Pressable
             accessibilityLabel="Quay lại"
             onPress={() =>
-              router.canGoBack() ? router.back() : router.replace('/product')
+              router.canGoBack()
+                ? router.back()
+                : router.replace('/(tabs)/product')
             }
             style={{ padding: 10 }}
           >

@@ -79,7 +79,7 @@ Dangkygoitap.getDetailById = (DangKyID, callback) => {
       ON g.GoiTapID = d.GoiTapID
     INNER JOIN GoiTapThoiHan t
       ON t.GoiTapThoiHanID = d.GoiTapThoiHanID
-    LEFT JOIN ApDungKhuyenMaiGoiTap km
+    LEFT JOIN apdungkhuyenmaigoitap km
       ON km.DangKyID = d.DangKyID
     WHERE d.DangKyID = ?
     GROUP BY
@@ -205,42 +205,63 @@ Dangkygoitap.getAll = (callback) => {
   });
 };
 
-Dangkygoitap.getAdminAll = (callback) => {
-  db.query("UPDATE dangkygoitap SET TrangThai='EXPIRED' WHERE TrangThai='ACTIVE' AND NgayKetThuc < CURDATE()", error => {
-    if (error) return callback(error);
-    db.query(`SELECT d.DangKyID,d.HoiVienID,h.HoTen,h.SoDienThoai,d.GoiTapID,g.TenGoi,
-      d.GoiTapThoiHanID,t.SoThang,t.ThangTang,
-      DATE_FORMAT(d.NgayDangKy,'%Y-%m-%d %H:%i:%s') NgayDangKy,
-      DATE_FORMAT(d.NgayBatDau,'%Y-%m-%d') NgayBatDau,DATE_FORMAT(d.NgayKetThuc,'%Y-%m-%d') NgayKetThuc,
-      d.GiaThanhToan,d.TrangThai TrangThaiDangKy,tt.ThanhToanID,tt.SoTien,
-      COALESCE(tt.TrangThai,'UNPAID') TrangThaiThanhToan,tt.PhuongThucThanhToan,
-      GREATEST(DATEDIFF(d.NgayKetThuc,CURDATE()),0) SoNgayConLai
-      FROM dangkygoitap d
-      INNER JOIN hoivien h ON h.HoiVienID=d.HoiVienID
-      INNER JOIN goitap g ON g.GoiTapID=d.GoiTapID
-      INNER JOIN GoiTapThoiHan t ON t.GoiTapThoiHanID=d.GoiTapThoiHanID
-      LEFT JOIN thanhtoan tt ON tt.ThanhToanID=(
-        SELECT tt2.ThanhToanID FROM thanhtoan tt2
-        WHERE tt2.DangKyID=d.DangKyID
-        ORDER BY CASE tt2.TrangThai WHEN 'SUCCESS' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
-          tt2.ThanhToanID DESC
-        LIMIT 1
-      )
-      ORDER BY d.DangKyID DESC`, callback);
-  });
+Dangkygoitap.expireElapsedSubscriptions = (callback) => {
+  db.query(
+    "UPDATE dangkygoitap SET TrangThai='EXPIRED' WHERE TrangThai='ACTIVE' AND NgayKetThuc < CURDATE()",
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, { expired: result?.affectedRows || 0 });
+    },
+  );
 };
 
-Dangkygoitap.renew = (registrationId, callback) => {
+Dangkygoitap.getAdminAll = (callback) => {
+  db.query(`SELECT d.DangKyID,d.HoiVienID,h.HoTen,h.SoDienThoai,d.GoiTapID,g.TenGoi,
+    d.GoiTapThoiHanID,t.SoThang,t.ThangTang,
+    DATE_FORMAT(d.NgayDangKy,'%Y-%m-%d %H:%i:%s') NgayDangKy,
+    DATE_FORMAT(d.NgayBatDau,'%Y-%m-%d') NgayBatDau,DATE_FORMAT(d.NgayKetThuc,'%Y-%m-%d') NgayKetThuc,
+    d.GiaThanhToan,
+    CASE WHEN d.TrangThai='ACTIVE' AND d.NgayKetThuc < CURDATE() THEN 'EXPIRED' ELSE d.TrangThai END AS TrangThaiDangKy,
+    tt.ThanhToanID,tt.SoTien,
+    COALESCE(tt.TrangThai,'UNPAID') TrangThaiThanhToan,tt.PhuongThucThanhToan,
+    GREATEST(DATEDIFF(d.NgayKetThuc,CURDATE()),0) SoNgayConLai
+    FROM dangkygoitap d
+    INNER JOIN hoivien h ON h.HoiVienID=d.HoiVienID
+    INNER JOIN goitap g ON g.GoiTapID=d.GoiTapID
+    INNER JOIN GoiTapThoiHan t ON t.GoiTapThoiHanID=d.GoiTapThoiHanID
+    LEFT JOIN thanhtoan tt ON tt.ThanhToanID=(
+      SELECT tt2.ThanhToanID FROM thanhtoan tt2
+      WHERE tt2.DangKyID=d.DangKyID
+      ORDER BY CASE tt2.TrangThai WHEN 'SUCCESS' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END,
+        tt2.ThanhToanID DESC
+      LIMIT 1
+    )
+    ORDER BY d.DangKyID DESC`, callback);
+};
+
+Dangkygoitap.renew = (input, callback) => {
+  const registrationId = typeof input === 'object' && input !== null ? input.registrationId : input;
+  const authAccountId = typeof input === 'object' && input !== null ? input.authAccountId : null;
   db.getConnection(async (connectionError, connection) => {
     if (connectionError) return callback(connectionError);
     const q = connection.promise();
     try {
       await q.beginTransaction();
-      const [rows] = await q.query(`SELECT d.*,t.SoThang,t.ThangTang,t.GiaBan,g.TrangThai GoiTapTrangThai,t.TrangThai ThoiHanTrangThai
+      const [rows] = await q.query(`SELECT d.*,t.SoThang,t.ThangTang,t.GiaBan,g.TrangThai GoiTapTrangThai,t.TrangThai ThoiHanTrangThai,
+        h.TaiKhoanID,h.TrangThai HoiVienTrangThai,tk.TrangThai TaiKhoanTrangThai
         FROM dangkygoitap d INNER JOIN goitap g ON g.GoiTapID=d.GoiTapID
-        INNER JOIN GoiTapThoiHan t ON t.GoiTapThoiHanID=d.GoiTapThoiHanID WHERE d.DangKyID=? FOR UPDATE`, [registrationId]);
+        INNER JOIN GoiTapThoiHan t ON t.GoiTapThoiHanID=d.GoiTapThoiHanID
+        INNER JOIN hoivien h ON h.HoiVienID=d.HoiVienID
+        INNER JOIN taikhoan tk ON tk.TaiKhoanID=h.TaiKhoanID
+        WHERE d.DangKyID=? FOR UPDATE`, [registrationId]);
       if (!rows.length) throw appError(404, 'REGISTRATION_NOT_FOUND', 'Không tìm thấy đăng ký');
       const old = rows[0];
+      if (authAccountId && Number(old.TaiKhoanID) !== Number(authAccountId)) {
+        throw appError(403, 'FORBIDDEN', 'Không được truy cập dữ liệu của tài khoản khác.');
+      }
+      if (old.HoiVienTrangThai !== 'ACTIVE' || old.TaiKhoanTrangThai !== 'ACTIVE') {
+        throw appError(403, 'MEMBER_INACTIVE', 'Hội viên không được phép gia hạn gói tập');
+      }
       if (old.GoiTapTrangThai !== 'ACTIVE' || old.ThoiHanTrangThai !== 'ACTIVE') throw appError(409, 'PACKAGE_INACTIVE', 'Gói hoặc thời hạn đã ngừng hoạt động');
       await q.query('SELECT HoiVienID FROM hoivien WHERE HoiVienID=? FOR UPDATE', [old.HoiVienID]);
       const [pending] = await q.query(`SELECT d.DangKyID FROM dangkygoitap d
@@ -248,10 +269,11 @@ Dangkygoitap.renew = (registrationId, callback) => {
           AND NOT EXISTS (SELECT 1 FROM thanhtoan p WHERE p.DangKyID=d.DangKyID AND p.TrangThai IN ('SUCCESS','CANCELLED'))
         ORDER BY d.DangKyID DESC LIMIT 1`, [old.HoiVienID]);
       if (pending.length) throw appError(409, 'PENDING_EXISTS', 'Đã có lần gia hạn đang chờ thanh toán', { DangKyID: pending[0].DangKyID });
-      const today = new Date().toISOString().slice(0, 10);
-      const [queue] = await q.query(`SELECT MAX(d.NgayKetThuc) MaxNgayKetThuc
+      const [queue] = await q.query(`SELECT MAX(d.NgayKetThuc) MaxNgayKetThuc,
+        DATE_FORMAT(CURDATE(), '%Y-%m-%d') Today
         FROM dangkygoitap d INNER JOIN thanhtoan p ON p.DangKyID=d.DangKyID AND p.TrangThai='SUCCESS'
         WHERE d.HoiVienID=? AND d.TrangThai='ACTIVE' AND d.NgayKetThuc>=CURDATE()`, [old.HoiVienID]);
+      const today = ymd(queue[0]?.Today) || new Date().toISOString().slice(0, 10);
       const start = queue[0].MaxNgayKetThuc ? nextDay(queue[0].MaxNgayKetThuc) : today;
       const end = addMonthsClamped(start, Number(old.SoThang) + Number(old.ThangTang || 0));
       const [created] = await q.query("INSERT INTO dangkygoitap (HoiVienID,GoiTapID,GoiTapThoiHanID,NgayDangKy,NgayBatDau,NgayKetThuc,GiaThanhToan,TrangThai) VALUES (?,?,?,NOW(),?,?,?,'PENDING')", [old.HoiVienID,old.GoiTapID,old.GoiTapThoiHanID,start,end,old.GiaBan]);
@@ -440,7 +462,7 @@ Dangkygoitap.register = (input, callback) => {
 
       if (promotion && discount > 0) {
         await query.query(
-          `INSERT INTO ApDungKhuyenMaiGoiTap
+          `INSERT INTO apdungkhuyenmaigoitap
             (KhuyenMaiID, DangKyID, SoTienGiam, NgayApDung)
            VALUES (?, ?, ?, NOW())`,
           [promotion.KhuyenMaiID, dangKyID, discount],
@@ -479,36 +501,6 @@ Dangkygoitap.register = (input, callback) => {
       connection.release();
     }
   });
-};
-
-Dangkygoitap.insert = (dangkygoitap, callback) => {
-  const sqlString = "INSERT INTO `dangkygoitap` SET ?";
-  db.query(sqlString, dangkygoitap, (err, res) => {
-    if (err) return callback(err);
-    callback(null, { DangKyID: res.insertId, ...dangkygoitap });
-  });
-};
-
-Dangkygoitap.update = (dangkygoitap, DangKyID, callback) => {
-  db.query(
-    "UPDATE `dangkygoitap` SET ? WHERE `DangKyID` = ?",
-    [dangkygoitap, DangKyID],
-    (err) => {
-      if (err) return callback(err);
-      callback(null, { message: "Cập nhật dangkygoitap thành công" });
-    },
-  );
-};
-
-Dangkygoitap.delete = (DangKyID, callback) => {
-  db.query(
-    "DELETE FROM `dangkygoitap` WHERE `DangKyID` = ?",
-    [DangKyID],
-    (err) => {
-      if (err) return callback(err);
-      callback(null, { message: "Xóa dangkygoitap thành công" });
-    },
-  );
 };
 
 module.exports = Dangkygoitap;

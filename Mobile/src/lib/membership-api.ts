@@ -1,5 +1,5 @@
 import { authenticatedFetch, baseUrl } from '@/lib/account-api';
-import type { PaymentMethod } from '@/lib/membership';
+import type { PaymentMethod } from '@/lib/payment-api';
 
 export type RegistrationResult = {
   DangKyID: number;

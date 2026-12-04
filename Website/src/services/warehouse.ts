@@ -1,4 +1,5 @@
-import { catalogRequest, type Product } from './catalog'
+import { apiRequest } from './api'
+import type { Product } from './catalog'
 export type Warehouse = {
   KhoID: number
   TenKho: string
@@ -28,18 +29,22 @@ export const receiptLabel = (s: string) =>
     s
   ] || s
 export async function loadWarehouse(signal: AbortSignal) {
-  const [warehouses, receipts, lines, products, employees, inventory] = await Promise.all([
-    catalogRequest<Warehouse[]>('kho', { signal }),
-    catalogRequest<Receipt[]>('phieunhap', { signal }),
-    catalogRequest<ReceiptLine[]>('chitietphieunhap', { signal }),
-    catalogRequest<Product[]>('sanpham', { signal }),
-    catalogRequest<Employee[]>('nhanvien', { signal }),
-    catalogRequest<{KhoID:number;SanPhamID:number;SoLuongTon:number}[]>('kho/stock',{signal}),
-  ])
-  if (![warehouses, receipts, lines, products, employees].every(Array.isArray))
+  const data = await apiRequest<{
+    warehouses: Warehouse[]
+    receipts: Receipt[]
+    lines: ReceiptLine[]
+    products: Product[]
+    employees: Employee[]
+    inventory: { KhoID: number; SanPhamID: number; SoLuongTon: number }[]
+  }>('phieunhap/admin/overview', { signal })
+  if (
+    !data ||
+    ![data.warehouses, data.receipts, data.lines, data.products, data.employees].every(Array.isArray)
+  ) {
     throw new Error('Dữ liệu kho không hợp lệ.')
-  if (!Array.isArray(inventory)) throw new Error('Dữ liệu tồn kho không hợp lệ.')
-  return { warehouses, receipts, lines, products, employees, inventory }
+  }
+  if (!Array.isArray(data.inventory)) throw new Error('Dữ liệu tồn kho không hợp lệ.')
+  return data
 }
 export type WarehouseData = Awaited<ReturnType<typeof loadWarehouse>>
 export function summarizeInbound(data: WarehouseData) {
@@ -103,7 +108,7 @@ export async function createReceipt(form: FormData, lines: ReceiptDraftLine[]) {
       DonGia: Number(l.price),
     }
   })
-  await catalogRequest('phieunhap/with-items', {
+  await apiRequest('phieunhap/with-items', {
     method: 'POST',
     body: JSON.stringify({
       KhoID: Number(form.get('warehouse')),
@@ -115,7 +120,7 @@ export async function createReceipt(form: FormData, lines: ReceiptDraftLine[]) {
 }
 
 export function setReceiptStatus(id: number, status: string) {
-  return catalogRequest(`phieunhap/${id}/status`, {
+  return apiRequest(`phieunhap/${id}/status`, {
     method: 'POST',
     body: JSON.stringify({ TrangThai: status }),
   })

@@ -1,4 +1,3 @@
-import { enrollmentGifts } from '@/constants/package-detail';
 import { type GymPackage } from '@/lib/packages';
 import {
   getActivePackageDetail,
@@ -14,11 +13,10 @@ import {
 import {
   createPackagePayment,
   getPaymentByRegistration,
+  type PaymentMethod,
 } from '@/lib/payment-api';
-import { getStudentVerification } from '@/lib/student-verification';
 import { AuthColors as C } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { type PaymentMethod } from '@/lib/membership';
 import {
   calculatePrice,
   formatVND,
@@ -31,8 +29,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -71,20 +69,7 @@ const methods: {
     id: 'vietqr',
     icon: 'qr-code-outline',
     title: 'VietQR / Chuyển khoản 24/7',
-    detail: 'Tạo yêu cầu thanh toán (0₫ phí)',
-  },
-  {
-    id: 'card',
-    icon: 'card-outline',
-    title: 'Thẻ tín dụng / Ghi nợ quốc tế',
-    detail: 'Visa, Mastercard, JCB',
-    badge: 'TRẢ GÓP 0%',
-  },
-  {
-    id: 'wallet',
-    icon: 'wallet-outline',
-    title: 'Ví điện tử MoMo / ZaloPay / Apple Pay',
-    detail: 'Thanh toán qua ví khi cổng được kết nối',
+    detail: 'Quét mã VietQR động để đối soát chuyển khoản',
   },
   {
     id: 'pos',
@@ -118,23 +103,30 @@ export default function PackageEnrollmentScreen() {
     ? apiDetailError
     : 'GoiTapID không hợp lệ.';
   const today = startOfDay(new Date());
-  const [form, setForm] = useState<{
-    name: string;
-    phone: string;
-    email: string;
-    activationDate: string;
-  }>({
+  const [activationDate, setActivationDate] = useState(() =>
+    localDate(today)
+  );
+  const memberInfo = {
     name: user?.name ?? '',
     phone: user?.phone ?? '',
     email: user?.email ?? '',
-    activationDate: localDate(today),
-  });
+  };
+  const form = { ...memberInfo, activationDate };
   const [activationOption, setActivationOption] = useState('today');
   const [picker, setPicker] = useState<'activation' | 'custom' | null>(
     null
   );
   const [voucherCode, setVoucherCode] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState<Voucher | null>(null);
+  const [appliedVoucherState, setAppliedVoucherState] = useState<{
+    packageId: number;
+    voucher: Voucher;
+  } | null>(null);
+  const appliedVoucher =
+    appliedVoucherState?.packageId === packageId
+      ? appliedVoucherState.voucher
+      : null;
+  const setAppliedVoucher = (voucher: Voucher | null) =>
+    setAppliedVoucherState(voucher ? { packageId, voucher } : null);
   const [voucherError, setVoucherError] = useState('');
   const [checkingVoucher,setCheckingVoucher]=useState(false);
   const voucherBusy=useRef(false);
@@ -153,8 +145,8 @@ export default function PackageEnrollmentScreen() {
     if (!validPackageId) return;
 
     let active = true;
-    voucherVersion.current++;
-    setAppliedVoucher(null);
+    const versionRef = voucherVersion;
+    versionRef.current++;
     getActivePackageDetail(packageId)
       .then((detail) => {
         if (!active) return;
@@ -174,7 +166,7 @@ export default function PackageEnrollmentScreen() {
 
     return () => {
       active = false;
-      voucherVersion.current++;
+      versionRef.current++;
     };
   }, [packageId, validPackageId]);
 
@@ -199,13 +191,17 @@ export default function PackageEnrollmentScreen() {
           pathname: '/package-detail',
           params: { id: String(packageId) },
         });
-  if (!item || !option || !pricing || !user)
+  if (!item || !option || !pricing || !user) {
+    const loadingPackage = validPackageId && !loadedItem && !visibleApiError;
     return (
       <SafeAreaView style={s.safe}>
         <Header back={back} />
         <View style={s.empty}>
+          {loadingPackage ? <ActivityIndicator color={C.lime} size="large" /> : null}
           <Text style={s.title}>
-            {visibleApiError || 'Gói tập hoặc thời hạn không hợp lệ.'}
+            {loadingPackage
+              ? 'Đang tải thông tin gói tập...'
+              : visibleApiError || 'Gói tập hoặc thời hạn không hợp lệ.'}
           </Text>
           <Pressable style={s.primary} onPress={back}>
             <Text style={s.primaryText}>QUAY LẠI CHI TIẾT GÓI</Text>
@@ -213,14 +209,12 @@ export default function PackageEnrollmentScreen() {
         </View>
       </SafeAreaView>
     );
+  }
   const selectedItem = item;
   const selectedOption = option;
   const currentUser = user;
-  function change<K extends keyof typeof form>(
-    key: K,
-    value: (typeof form)[K]
-  ) {
-    setForm((current) => ({ ...current, [key]: value }));
+  function change(key: 'activationDate', value: string) {
+    setActivationDate(value);
     setErrors((current) => ({
       ...current,
       [key]: undefined,
@@ -267,7 +261,12 @@ export default function PackageEnrollmentScreen() {
   }
   async function submit() {
     if (submitting.current || voucherBusy.current) return;
-    const next: Errors = validateMemberForm(form);
+    const next: Errors = validateMemberForm({
+      name: currentUser.name ?? '',
+      phone: currentUser.phone ?? '',
+      email: currentUser.email ?? '',
+      activationDate,
+    });
     if (!termsAccepted) next.terms = 'Bạn cần đồng ý điều khoản để tiếp tục.';
     if (Object.keys(next).length) {
       setErrors({
@@ -283,11 +282,6 @@ export default function PackageEnrollmentScreen() {
     try {
       if (selectedItem.availability !== 'active')
         throw new Error('Gói hiện không mở đăng ký.');
-      if (
-        selectedItem.requiresStudentVerification &&
-        (await getStudentVerification(currentUser.email))?.status !== 'verified'
-      )
-        throw new Error('Thẻ HSSV chưa được xác minh.');
       if (!currentUser.accountId)
         throw new Error('Phiên đăng nhập chưa có TaiKhoanID từ backend.');
       const owned = await getOwnedMemberships(currentUser.accountId);
@@ -311,7 +305,7 @@ export default function PackageEnrollmentScreen() {
           accountId: currentUser.accountId,
           packageId: selectedItem.apiId,
           durationId: selectedOption.durationId,
-          activationDate: form.activationDate,
+          activationDate,
           activationMode: activationMode || 'QUEUE_AFTER_CURRENT',
           voucherCode: appliedVoucher?.code ?? null,
         });
@@ -403,22 +397,17 @@ export default function PackageEnrollmentScreen() {
                 TIẾT KIỆM {formatVND(pricing.membershipDiscount)}
               </Text>
             </View>
-            {item.apiId === 3 ? (
+            {item.privileges.length > 0 ? (
               <>
                 <View style={s.giftHeading}>
-                  <Ionicons name="gift-outline" color={C.mint} size={15} />
-                  <Text style={s.giftTitle}>
-                    BỘ ĐẶC QUYỀN & QUÀ TẶNG KÍCH HOẠT
-                  </Text>
+                  <Ionicons name="sparkles-outline" color={C.mint} size={15} />
+                  <Text style={s.giftTitle}>ĐẶC QUYỀN ĐI KÈM CỦA GÓI</Text>
                 </View>
-                {enrollmentGifts.map((gift) => (
-                  <View style={s.gift} key={gift.id}>
-                    <Image source={gift.image} style={s.giftImage} />
+                {item.privileges.slice(0, 4).map((privilege) => (
+                  <View style={s.gift} key={privilege.id}>
                     <View style={{ flex: 1 }}>
-                      <Text style={s.giftName}>
-                        {String(gift.quantity).padStart(2, '0')} {gift.name}
-                      </Text>
-                      <Text style={s.small}>{gift.detail}</Text>
+                      <Text style={s.giftName}>{privilege.title}</Text>
+                      <Text style={s.small}>{privilege.description}</Text>
                     </View>
                     <Ionicons
                       name="checkmark-circle"
@@ -433,32 +422,34 @@ export default function PackageEnrollmentScreen() {
           <Card>
             <View style={s.sectionHead}>
               <Text style={s.title}>Thông tin hội viên</Text>
-              <Text style={s.label}>HỢP ĐỒNG ĐIỆN TỬ</Text>
+              <Pressable onPress={() => router.push('/(tabs)/profile')}>
+                <Text style={s.limeLabel}>SỬA TRONG HỒ SƠ →</Text>
+              </Pressable>
             </View>
             <Field
               label="HỌ VÀ TÊN"
               icon="person-outline"
               value={form.name}
-              onChangeText={(value) => change('name', value)}
+              editable={false}
               error={errors.name}
             />
             <Field
               label="SỐ ĐIỆN THOẠI LIÊN HỆ"
               icon="call-outline"
               value={form.phone}
-              onChangeText={(value) => change('phone', value)}
-              keyboardType="phone-pad"
+              editable={false}
               error={errors.phone}
             />
             <Field
               label="EMAIL NHẬN HỢP ĐỒNG E-CONTRACT"
               icon="mail-outline"
               value={form.email}
-              onChangeText={(value) => change('email', value)}
-              keyboardType="email-address"
-              autoCapitalize="none"
+              editable={false}
               error={errors.email}
             />
+            <Text style={s.hint}>
+              Hợp đồng điện tử dùng thông tin hội viên đã lưu trên hệ thống. Nếu cần đổi, hãy cập nhật trong Hồ sơ cá nhân trước khi đăng ký.
+            </Text>
             <Select
               label="NGÀY KÍCH HOẠT THẺ"
               value={
@@ -559,7 +550,7 @@ export default function PackageEnrollmentScreen() {
                   <Ionicons
                     name={method.icon}
                     size={21}
-                    color={method.id === 'card' ? C.cyan : C.lime}
+                    color={C.lime}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -642,8 +633,8 @@ export default function PackageEnrollmentScreen() {
               size={17}
             />
             <Text style={s.small}>
-              Thanh toán sẽ được xử lý bởi cổng thanh toán bảo mật khi được kết
-              nối.
+              Đơn đăng ký được lưu an toàn và đối soát trực tiếp qua VietQR hoặc
+              tại quầy lễ tân.
             </Text>
           </View>
           {errors.submit ? <Text style={s.error}>{errors.submit}</Text> : null}
@@ -710,7 +701,7 @@ function Header({ back }: { back: () => void }) {
       <Pressable onPress={back} hitSlop={12}>
         <Ionicons name="arrow-back" color={C.text} size={22} />
       </Pressable>
-      <Text style={s.headerTitle}>EXERCISE DETAIL</Text>
+      <Text style={s.headerTitle}>ĐĂNG KÝ GÓI TẬP</Text>
       <Ionicons name="help-circle-outline" color={C.muted} size={19} />
       <View style={s.avatar}>
         <Ionicons name="person-outline" color={C.surfaceLowest} size={17} />

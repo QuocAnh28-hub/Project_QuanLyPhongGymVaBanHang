@@ -1,29 +1,21 @@
 const Giohang = require('../models/giohang.model');
+const { positiveInteger, sendDbError } = require('../common/controller-helpers');
 
 const GiohangController = {
 
-  getAll: (req, res) => {
+  getAll: (_req, res) => {
     Giohang.getAll((err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
       res.json(result);
     });
   },
 
   getById: (req, res) => {
-    const id = req.params.GioHangID;
+    const id = positiveInteger(req.params.GioHangID);
+    if (!id) return res.status(400).json({ message: 'GioHangID không hợp lệ' });
 
     Giohang.getById(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Lỗi khi lấy dữ liệu',
-          error: err
-        });
-      }
+      if (err) return sendDbError(res, err, 'Lỗi khi lấy dữ liệu');
 
       if (!result || result.length === 0) {
         return res.status(404).json({
@@ -35,60 +27,11 @@ const GiohangController = {
     });
   },
 
-  create: (req, res) => {
-    const data = req.body;
+  create: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng endpoint giỏ hàng theo tài khoản' }),
 
-    Giohang.insert(data, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Thêm dữ liệu thất bại',
-          error: err
-        });
-      }
+  update: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng endpoint giỏ hàng theo tài khoản' }),
 
-      res.status(201).json({
-        message: 'Thêm dữ liệu thành công',
-        data: result
-      });
-    });
-  },
-
-  update: (req, res) => {
-    const id = req.params.GioHangID;
-    const data = req.body;
-
-    Giohang.update(data, id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Cập nhật thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Cập nhật thành công',
-        data: result
-      });
-    });
-  },
-
-  delete: (req, res) => {
-    const id = req.params.GioHangID;
-
-    Giohang.delete(id, (err, result) => {
-      if (err) {
-        return res.status(500).json({
-          message: 'Xóa thất bại',
-          error: err
-        });
-      }
-
-      res.json({
-        message: 'Xóa thành công',
-        data: result
-      });
-    });
-  }
+  delete: (_req, res) => res.status(405).json({ message: 'Vui lòng sử dụng endpoint giỏ hàng theo tài khoản' })
 
 };
 

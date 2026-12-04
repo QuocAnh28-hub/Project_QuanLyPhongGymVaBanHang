@@ -129,7 +129,9 @@ export default function CartScreen() {
             <Pressable
               style={styles.backButton}
               onPress={() =>
-                router.canGoBack() ? router.back() : router.replace('/product')
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace('/(tabs)/product')
               }
               accessibilityLabel="Quay lại"
             >
@@ -264,7 +266,7 @@ export default function CartScreen() {
           )}
           <Pressable
             style={styles.continueShopping}
-            onPress={() => router.push('/product')}
+            onPress={() => router.push('/(tabs)/product')}
           >
             <Text style={styles.continueShoppingText}>TIẾP TỤC MUA SẮM</Text>
           </Pressable>

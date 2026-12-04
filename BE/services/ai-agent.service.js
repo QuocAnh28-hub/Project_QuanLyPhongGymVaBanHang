@@ -470,6 +470,7 @@ async function getActiveProducts(args = {}) {
      FROM sanpham s
      LEFT JOIN danhmuc d ON d.DanhMucID = s.DanhMucID
      WHERE s.TrangThai = 'ACTIVE'
+       AND d.TrangThai = 'ACTIVE'
        AND (? = '' OR s.TenSanPham LIKE ? OR s.MoTa LIKE ? OR d.TenDanhMuc LIKE ?)
      ORDER BY s.TenSanPham ASC
      LIMIT 20`,
@@ -523,6 +524,7 @@ async function getActivePromotions() {
        DATE_FORMAT(NgayKetThuc, '%d/%m/%Y') AS NgayKetThuc
      FROM khuyenmai
      WHERE TrangThai = 'ACTIVE'
+       AND NgayBatDau <= NOW()
        AND NgayKetThuc >= NOW()
      ORDER BY NgayKetThuc ASC
      LIMIT 15`

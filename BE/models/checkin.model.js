@@ -181,7 +181,10 @@ function validateQr(rows) {
   if (!rows.length) throw appError(404, 'QR_NOT_ISSUED', 'Mã QR chưa được Backend cấp');
   const qr = rows[0];
   if (qr.TrangThai !== 'ACTIVE') throw appError(409, 'QR_NOT_ACTIVE', 'Mã QR đã dùng hoặc bị thu hồi');
-  if (new Date(qr.NgayHetHan).getTime() <= Date.now()) throw appError(410, 'QR_EXPIRED', 'Mã QR đã hết hạn');
+  const isExpired = qr.IsExpired !== undefined && qr.IsExpired !== null
+    ? Boolean(Number(qr.IsExpired))
+    : new Date(qr.NgayHetHan).getTime() <= Date.now();
+  if (isExpired) throw appError(410, 'QR_EXPIRED', 'Mã QR đã hết hạn');
   return qr;
 }
 
@@ -238,7 +241,10 @@ Checkin.getTokenById = (id, callback) => {
 Checkin.preview = (input, callback) => {
   (async () => {
     const query = db.promise();
-    const [codes] = await query.query('SELECT MaQRID,TrangThai,NgayHetHan FROM maqr WHERE MaCode = ? LIMIT 1', [input.token]);
+    const [codes] = await query.query(
+      'SELECT MaQRID,TrangThai,NgayHetHan,(NgayHetHan <= NOW()) AS IsExpired FROM maqr WHERE MaCode = ? LIMIT 1',
+      [input.token],
+    );
     validateQr(codes);
     return readEligibility(query, input);
   })().then(result => callback(null, result), callback);
@@ -253,7 +259,7 @@ Checkin.scan = (input, callback) => {
       await query.beginTransaction();
 
       const [codes] = await query.query(
-        "SELECT MaQRID,TrangThai,NgayHetHan FROM maqr WHERE MaCode = ? LIMIT 1 FOR UPDATE",
+        'SELECT MaQRID,TrangThai,NgayHetHan,(NgayHetHan <= NOW()) AS IsExpired FROM maqr WHERE MaCode = ? LIMIT 1 FOR UPDATE',
         [input.token],
       );
       const qr = validateQr(codes);
@@ -264,7 +270,10 @@ Checkin.scan = (input, callback) => {
         throw appError(reason.code === 'ALREADY_CHECKED_IN' ? 409 : 403, reason.code, reason.message);
       }
       // A confirmation can wait for another transaction; recheck expiry after locks.
-      if (input.exp * 1000 <= Date.now() || new Date(qr.NgayHetHan).getTime() <= Date.now())
+      const qrExpired = qr.IsExpired !== undefined && qr.IsExpired !== null
+        ? Boolean(Number(qr.IsExpired))
+        : new Date(qr.NgayHetHan).getTime() <= Date.now();
+      if (input.exp * 1000 <= Date.now() || qrExpired)
         throw appError(410, 'QR_EXPIRED', 'Mã QR đã hết hạn');
 
       const [checkInResult] = await query.query(
@@ -316,23 +325,6 @@ Checkin.issueToken = (token, expires, callback) => {
   db.query("INSERT INTO maqr (MaCode,NgayTao,NgayHetHan,TrangThai) VALUES (?,NOW(),FROM_UNIXTIME(?),'ACTIVE')", [token, expires], (error, result) => callback(error, { MaQRID: result?.insertId }));
 };
 
-let occupancySchemaPromise = null;
-
-async function ensureOccupancySchema(q = db.promise()) {
-  if (occupancySchemaPromise) return occupancySchemaPromise;
-  occupancySchemaPromise = q.query(`
-    CREATE TABLE IF NOT EXISTS demkhachngay (
-      Ngay DATE PRIMARY KEY,
-      SoKhachRa INT NOT NULL DEFAULT 0,
-      UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    )
-  `).catch((err) => {
-    occupancySchemaPromise = null;
-    throw err;
-  });
-  return occupancySchemaPromise;
-}
-
 Checkin.closeStalePreviousDays = (callback) => {
   db.query(
     `UPDATE checkin
@@ -351,7 +343,6 @@ Checkin.closeStalePreviousDays = (callback) => {
 Checkin.getTodayOccupancy = (callback) => {
   (async () => {
     const q = db.promise();
-    await ensureOccupancySchema(q);
     const [[counts]] = await q.query(
       `SELECT
          COUNT(*) AS total,
@@ -381,7 +372,6 @@ Checkin.checkoutOneToday = (callback) => {
     if (connErr) return callback(connErr);
     const q = connection.promise();
     try {
-      await ensureOccupancySchema(q);
       await q.beginTransaction();
       const [[counts]] = await q.query(
         `SELECT
@@ -469,35 +459,6 @@ Checkin.getHistoryByAccount = (TaiKhoanID, callback) => {
     [TaiKhoanID],
     (err, result) => callback(err, result),
   );
-};
-
-Checkin.insert = (checkin, callback) => {
-  const sqlString = "INSERT INTO `checkin` SET ?";
-  db.query(sqlString, checkin, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { CheckInID: res.insertId, ...checkin });
-  });
-};
-
-Checkin.update = (checkin, CheckInID, callback) => {
-  const sqlString = "UPDATE `checkin` SET ? WHERE `CheckInID` = ?";
-  db.query(sqlString, [checkin, CheckInID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật checkin thành công" });
-  });
-};
-
-Checkin.delete = (CheckInID, callback) => {
-  db.query("DELETE FROM `checkin` WHERE `CheckInID` = ?", [CheckInID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Xóa checkin thành công" });
-  });
 };
 
 module.exports = Checkin;

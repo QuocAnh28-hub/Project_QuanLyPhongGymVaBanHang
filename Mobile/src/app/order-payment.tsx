@@ -36,7 +36,7 @@ export default function OrderPaymentScreen() {
       let active = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       setLoading(true);
-      setOrder(null);
+      setOrder((prev) => (prev && prev.DonHangID === id ? prev : null));
       setError('');
       async function load() {
         try {

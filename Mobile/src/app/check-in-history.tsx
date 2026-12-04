@@ -1,7 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/AuthContext';
@@ -33,34 +41,50 @@ const durationLabel = (minutes: number) =>
 export default function CheckInHistoryScreen() {
   const { user } = useAuth();
   const [records, setRecords] = useState<ApiCheckInRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [month, setMonth] = useState<MonthFilter>('current');
-  useFocusEffect(
-    useCallback(() => {
-      let mounted = true;
-      if (user?.accountId)
-        getCheckInHistory(user.accountId)
-          .then((rows) => {
-            if (mounted) {
-              setRecords(rows);
-              setError('');
-            }
-          })
-          .catch((loadError) => {
-            if (mounted) {
-              setRecords([]);
-              setError(
-                loadError instanceof Error
-                  ? loadError.message
-                  : 'Không tải được lịch sử check-in.'
-              );
-            }
-          });
+
+  const loadHistory = useCallback(() => {
+    let mounted = true;
+    const accountId = user?.accountId;
+    if (!accountId) {
+      setLoading(false);
+      setRefreshing(false);
       return () => {
         mounted = false;
       };
-    }, [user])
-  );
+    }
+    getCheckInHistory(accountId)
+      .then((rows) => {
+        if (mounted) {
+          setRecords(rows);
+          setError('');
+        }
+      })
+      .catch((loadError) => {
+        if (mounted) {
+          setRecords([]);
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Không tải được lịch sử check-in.'
+          );
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [user]);
+
+  useFocusEffect(loadHistory);
   const filtered = useMemo(
     () => sessionsInMonth(records, month === 'all' ? null : monthStart(month === 'previous' ? -1 : 0)),
     [month, records]
@@ -84,6 +108,16 @@ export default function CheckInHistoryScreen() {
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={C.lime}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadHistory();
+            }}
+          />
+        }
       >
         <View style={s.heading}>
           <Pressable
@@ -98,6 +132,21 @@ export default function CheckInHistoryScreen() {
             <Text style={s.title}>LỊCH SỬ CHECK-IN</Text>
           </View>
         </View>
+        {loading ? (
+          <ActivityIndicator color={C.lime} style={{ marginVertical: 14 }} />
+        ) : null}
+        {error ? (
+          <Pressable
+            onPress={() => {
+              setLoading(true);
+              loadHistory();
+            }}
+          >
+            <Text style={{ color: '#ffb4ab', marginBottom: 10 }}>
+              {error} (Chạm để thử lại)
+            </Text>
+          </Pressable>
+        ) : null}
         <View style={s.summary}>
           <View style={s.summaryHead}>
             <View>

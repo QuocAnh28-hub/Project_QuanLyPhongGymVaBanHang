@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const db = require('../common/db');
 const { verifyPassword, hashPassword, isHash } = require('../common/password');
-const { signToken, publicAccount, requireAuth } = require('../middleware/auth');
+const { signToken, publicAccount, requireAuth, revokeToken } = require('../middleware/auth');
+const { loginLimiter } = require('../middleware/rate-limit');
 
 async function login(req, res) {
   const email = req.body?.email?.trim().toLowerCase();
@@ -24,7 +25,10 @@ async function login(req, res) {
     res.set('Cache-Control', 'no-store').json({ token, expiresAt: Date.now() + 12 * 60 * 60 * 1000, account: publicAccount(account) });
   } catch (error) { res.status(error.status || 503).json({ message: error.message || 'Không thể đăng nhập.' }); }
 }
-router.post('/login', login);
+router.post('/login', loginLimiter, login);
 router.get('/me', requireAuth, (req, res) => res.set('Cache-Control', 'no-store').json({ account: req.auth }));
-router.post('/logout', requireAuth, (_req, res) => res.sendStatus(204));
+router.post('/logout', requireAuth, (req, res) => {
+  revokeToken(req.authToken, req.authExpiresAt);
+  res.sendStatus(204);
+});
 module.exports = { router, login };
