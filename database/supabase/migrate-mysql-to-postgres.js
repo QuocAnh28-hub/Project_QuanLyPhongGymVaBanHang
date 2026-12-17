@@ -496,11 +496,13 @@ function normalizeRow(spec, rawRow) {
 
 function buildUpsertStatement(spec, rows) {
   if (!rows.length) return null;
+  const jsonSet = new Set(spec.jsons || []);
   const quotedCols = spec.columns.map((c) => `"${c}"`).join(', ');
   const values = [];
   const tuples = rows.map((row) => {
     const placeholders = spec.columns.map((col) => {
-      values.push(row[col]);
+      const val = row[col];
+      values.push(jsonSet.has(col) && Array.isArray(val) ? JSON.stringify(val) : val);
       return `$${values.length}`;
     });
     return `(${placeholders.join(', ')})`;
@@ -558,11 +560,26 @@ function parseCliArgs(argv = process.argv.slice(2)) {
 
 function resolvePostgresClient(pgUrl) {
   try {
-    const postgresLib = require(require.resolve('postgres', {
+    const postgresExport = require(require.resolve('postgres', {
       paths: [path.resolve(__dirname, '../../BE'), process.cwd()],
     }));
-    const sql = postgresLib(pgUrl, { ssl: pgUrl.includes('localhost') || pgUrl.includes('127.0.0.1') ? false : 'require', max: 1 });
+    const postgresLib = typeof postgresExport === 'function' ? postgresExport : postgresExport?.default;
+    if (typeof postgresLib !== 'function') {
+      throw new TypeError('Driver "postgres" không export hàm khởi tạo kết nối hợp lệ.');
+    }
+    const isLocal = /@(?:localhost|127\.0\.0\.1|host\.docker\.internal)(?::\d+)?\//i.test(pgUrl) ||
+      /[?&]sslmode=disable\b/i.test(pgUrl);
+    const isPooled = /:6543(?:\/|\?|$)/.test(pgUrl) ||
+      /pooler\.supabase\.com/i.test(pgUrl) ||
+      /[?&]pgbouncer=true\b/i.test(pgUrl);
+    const sql = postgresLib(pgUrl, {
+      ssl: isLocal ? false : 'require',
+      prepare: !isPooled,
+      connect_timeout: 15,
+      max: 1,
+    });
     return {
+      options: sql.options,
       query: (text, params = []) => sql.unsafe(text, params),
       begin: (fn) => sql.begin((tx) => fn({ query: (text, params = []) => tx.unsafe(text, params) })),
       close: () => sql.end({ timeout: 5 }),
@@ -751,5 +768,6 @@ module.exports = {
   buildUpsertStatement,
   buildSequenceResetSql,
   parseCliArgs,
+  resolvePostgresClient,
   migrateDatabase,
 };

@@ -244,3 +244,14 @@ test('ETL migrateDatabase processes subset cleanly, resets sequences, and detect
   });
   assert.equal(mismatchRun.mismatches, 2);
 });
+
+test('ETL resolvePostgresClient unwraps real ESM default export of postgres package cleanly', async () => {
+  const client = etl.resolvePostgresClient(
+    'postgresql://postgres.ref:pw@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres'
+  );
+  assert.equal(typeof client.query, 'function');
+  assert.equal(typeof client.begin, 'function');
+  assert.equal(client.options.prepare, false);
+  assert.equal(client.options.ssl, 'require');
+  await client.close();
+});

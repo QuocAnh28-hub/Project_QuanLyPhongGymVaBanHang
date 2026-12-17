@@ -4,7 +4,9 @@ const FaceCheckin = require('../models/face-checkin.model');
 const { fetchSafeImage } = require('../common/image-url');
 const { resolveLegacyUploadUrl } = require('../common/cloud-storage');
 
-const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
+const UPLOADS_ROOT = typeof __dirname === 'string'
+  ? path.resolve(__dirname, '..', 'uploads')
+  : '/uploads';
 
 function handleError(res, error, fallback) {
   if (error?.status) {

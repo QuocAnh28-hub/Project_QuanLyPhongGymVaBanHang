@@ -163,6 +163,29 @@ test("db adapter handles pooler detection, local SSL, RETURNING insertId, and re
 
     await new Promise((resolve) => db.end(resolve));
     assert.ok(events.some((e) => e.kind === "end"));
+
+    // Verify db.js also unwraps ESM namespace default export from real postgres@4.x package
+    delete require.cache[dbPath];
+    require.cache[pgPath] = {
+      id: pgPath,
+      filename: pgPath,
+      loaded: true,
+      exports: {
+        __esModule: true,
+        default: (_url, opts) => {
+          createdOpts = opts;
+          return mockSql;
+        },
+      },
+    };
+    const dbFromEsmNamespace = require("../common/db");
+    const [nsRows] = await dbFromEsmNamespace.promise().query('INSERT INTO goitap ("TenGoi") VALUES ($1) RETURNING "GoiTapID"', ["VIP"]);
+    assert.equal(nsRows.insertId, 77);
+    await new Promise((resolve) => dbFromEsmNamespace.end(resolve));
+
+    delete require.cache[pgPath];
+    const realPg = require("postgres");
+    assert.equal(typeof (typeof realPg === "function" ? realPg : realPg?.default), "function");
   } finally {
     delete require.cache[dbPath];
     if (prevDbCache) require.cache[dbPath] = prevDbCache;

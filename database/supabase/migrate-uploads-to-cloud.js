@@ -96,7 +96,11 @@ async function rewriteDatabaseImageUrls(sqlClient, mappings) {
 }
 
 function connectPostgres(dbUrl) {
-  const postgres = require(require.resolve('postgres', { paths: [BE_DIR, __dirname] }));
+  const pgExport = require(require.resolve('postgres', { paths: [BE_DIR, __dirname] }));
+  const postgres = typeof pgExport === 'function' ? pgExport : pgExport?.default;
+  if (typeof postgres !== 'function') {
+    throw new TypeError('Driver "postgres" không export hàm khởi tạo kết nối hợp lệ.');
+  }
   const local = /@(?:localhost|127\.0\.0\.1|host\.docker\.internal)(?::\d+)?\//i.test(dbUrl);
   const pooled = /:6543(?:\/|\?|$)|pooler\.supabase\.com/i.test(dbUrl);
   return postgres(dbUrl, {
@@ -202,5 +206,6 @@ module.exports = {
   DB_IMAGE_TARGETS,
   collectUploadFiles,
   rewriteDatabaseImageUrls,
+  connectPostgres,
   migrateUploadsToCloud,
 };

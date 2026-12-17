@@ -3,7 +3,11 @@ const jwt = require('jsonwebtoken');
 const db = require('../common/db');
 const { getEnvVar, getBinding, scheduleBackground } = require('../common/runtime-env');
 
-const INSTANCE_ID = crypto.randomUUID();
+let instanceId = null;
+const getInstanceId = () => {
+  if (!instanceId) instanceId = crypto.randomUUID();
+  return instanceId;
+};
 let tokenSequence = 0;
 const revokedTokens = new Map();
 const accountCutoffs = new Map();
@@ -54,7 +58,7 @@ const signToken = account => {
     {
       sub: String(account.TaiKhoanID),
       jti: crypto.randomUUID(),
-      instance: INSTANCE_ID,
+      instance: getInstanceId(),
       seq,
       ...(Number.isInteger(tv) && tv > 0 ? { tv } : {}),
     },
@@ -116,7 +120,7 @@ function isTokenRevoked(token, payload) {
   }
   const cutoff = accountCutoffs.get(Number(payload?.sub));
   if (cutoff) {
-    if (payload?.instance === INSTANCE_ID && typeof payload?.seq === 'number') {
+    if (payload?.instance && payload.instance === getInstanceId() && typeof payload?.seq === 'number') {
       if (payload.seq <= cutoff.seq) return true;
     } else if (typeof payload?.iat === 'number' && payload.iat * 1000 <= cutoff.cutoffMs) {
       return true;

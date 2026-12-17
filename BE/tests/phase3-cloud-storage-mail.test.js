@@ -371,6 +371,12 @@ test('upload migration scans BE/uploads cleanly in dry-run and rewrites all 5 DB
   assert.match(storageSql, /qa-gym-media/);
   assert.match(storageSql, /5242880/);
   assert.match(storageSql, /qa_gym_media_public_read/);
+
+  const { connectPostgres } = require('../../database/supabase/migrate-uploads-to-cloud');
+  const pgClient = connectPostgres('postgresql://u:p@aws-1-eu-west-1.pooler.supabase.com:6543/postgres');
+  assert.equal(typeof pgClient.begin, 'function');
+  assert.equal(pgClient.options.prepare, false);
+  await pgClient.end({ timeout: 0 });
 });
 
 test('FaceCheckinController.getAvatar falls back to cloud CDN safely when local file is absent', async () => {

@@ -3,7 +3,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { getMergedEnv, getBinding } = require('./runtime-env');
 
-const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
+const UPLOADS_ROOT = typeof __dirname === 'string'
+  ? path.resolve(__dirname, '..', 'uploads')
+  : '/uploads';
 const MIME_TO_EXT = {
   'image/jpeg': '.jpg',
   'image/png': '.png',

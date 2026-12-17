@@ -1,7 +1,9 @@
 const path = require('path');
 const dotenv = require('dotenv');
 
-dotenv.config({ path: path.join(__dirname, '.env') });
+if (typeof __dirname === 'string') {
+  dotenv.config({ path: path.join(__dirname, '.env') });
+}
 
 const express = require('express');
 const cors = require('cors');
@@ -40,9 +42,11 @@ const corsMiddleware = cors((req, callback) => {
 app.use(corsMiddleware);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); }
-}));
+if (typeof __dirname === 'string') {
+  app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+    setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); }
+  }));
+}
 
 app.get('/', (req, res) => {
   res.json({

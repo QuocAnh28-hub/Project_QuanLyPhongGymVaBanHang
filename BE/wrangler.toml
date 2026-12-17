@@ -3,12 +3,17 @@ main = "src/worker.mjs"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
+[alias]
+"iconv-lite" = "./common/iconv-worker-shim.js"
+
 [vars]
 NODE_ENV = "production"
 PASSWORD_HASH_DRIVER = "pbkdf2"
 GEMINI_MODEL = "gemini-2.5-flash"
 CORS_ORIGINS = "*"
-MEDIA_STORAGE_DRIVER = "r2"
+MEDIA_STORAGE_DRIVER = "supabase"
+SUPABASE_URL = "https://mxqkefsywiepavfrvlif.supabase.co"
+SUPABASE_STORAGE_BUCKET = "qa-gym-media"
 SHOP_PAYMENT_MODE = "manual"
 SHOP_SHIPPING_FEE_VND = "0"
 SHOP_WAREHOUSE_ID = "1"
@@ -19,29 +24,26 @@ SHOP_WAREHOUSE_ID = "1"
 # ---------------------------------------------------------------------------
 # Cloudflare Bindings (create IDs via `wrangler` CLI before `wrangler deploy`)
 # ---------------------------------------------------------------------------
-# 1. Hyperdrive pointing to Supabase PostgreSQL Transaction Pooler (:6543)
-#    wrangler hyperdrive create qa-gym-supabase --connection-string="postgresql://postgres.<ref>:<pass>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
-# [[hyperdrive]]
-# binding = "HYPERDRIVE"
-# id = "<HYPERDRIVE_ID>"
-# localConnectionString = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+# 1. Hyperdrive pointing to Supabase PostgreSQL
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "1ee9785a619b4f1a9acef40772042612"
+localConnectionString = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
 # 2. Cloudflare R2 bucket for gym images (pt/, members/, products/, equipment/)
-#    wrangler r2 bucket create qa-gym-media
+#    Enable R2 on Dashboard first, or keep commented when MEDIA_STORAGE_DRIVER = "supabase"
 # [[r2_buckets]]
 # binding = "MEDIA_BUCKET"
 # bucket_name = "qa-gym-media"
 
 # 3. Distributed KV namespaces (token blacklist/cutoffs, recovery OTP, rate limit, AI chat)
-#    wrangler kv namespace create AUTH_KV
-#    wrangler kv namespace create RATE_LIMIT_KV
-# [[kv_namespaces]]
-# binding = "AUTH_KV"
-# id = "<AUTH_KV_ID>"
-#
-# [[kv_namespaces]]
-# binding = "RATE_LIMIT_KV"
-# id = "<RATE_LIMIT_KV_ID>"
+[[kv_namespaces]]
+binding = "AUTH_KV"
+id = "4d34ff4e32e24d18b6f8ad497bee0be5"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "d05f78e5395e4bbb85ed145e00d40fc2"
 
 # Cron maintenance every minute: closes stale previous-day checkins, expires packages,
 # and prunes expired revoked_tokens rows cleanly inside Vietnam timezone.

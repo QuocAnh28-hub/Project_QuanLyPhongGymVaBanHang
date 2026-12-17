@@ -1,5 +1,4 @@
 import http from 'node:http';
-import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import expressApp from '../app.js';
 import db from '../common/db.js';
@@ -12,7 +11,6 @@ const { runWithWorkerContext, closeRequestPools } = runtimeEnv;
 function buildVirtualRequest(webRequest, bodyBuffer) {
   const url = new URL(webRequest.url);
   const reqPath = `${url.pathname}${url.search}`;
-  const stream = new Readable({ read() {} });
 
   const lowerHeaders = {};
   webRequest.headers.forEach((value, key) => {
@@ -36,31 +34,37 @@ function buildVirtualRequest(webRequest, bodyBuffer) {
     },
   };
 
-  const req = Object.assign(stream, {
-    method: webRequest.method.toUpperCase(),
-    url: reqPath,
-    originalUrl: reqPath,
-    headers: lowerHeaders,
-    ip: clientIp,
-    complete: false,
-    httpVersion: '1.1',
-    httpVersionMajor: 1,
-    httpVersionMinor: 1,
-    socket,
-    connection: socket,
-    get(name) {
-      return this.headers[String(name).toLowerCase()];
-    },
-    header(name) {
-      return this.get(name);
-    },
-  });
+  const req = new http.IncomingMessage(socket);
+  req.method = webRequest.method.toUpperCase();
+  req.url = reqPath;
+  req.originalUrl = reqPath;
+  req.headers = lowerHeaders;
+  req.httpVersion = '1.1';
+  req.httpVersionMajor = 1;
+  req.httpVersionMinor = 1;
+  Object.defineProperty(req, 'ip', { value: clientIp, configurable: true, writable: true });
+  if (!req.socket) {
+    Object.defineProperty(req, 'socket', { value: socket, configurable: true, writable: true });
+  }
+  if (!req.connection) {
+    Object.defineProperty(req, 'connection', { value: socket, configurable: true, writable: true });
+  }
+  req.get = function get(name) {
+    return this.headers[String(name).toLowerCase()];
+  };
+  req.header = function header(name) {
+    return this.get(name);
+  };
 
   if (bodyBuffer && bodyBuffer.byteLength > 0) {
-    stream.push(bodyBuffer);
+    req.push(bodyBuffer);
   }
-  req.complete = true;
-  stream.push(null);
+  try {
+    req.complete = true;
+  } catch {
+    Object.defineProperty(req, 'complete', { value: true, configurable: true, writable: true });
+  }
+  req.push(null);
   return req;
 }
 

@@ -351,16 +351,21 @@ test('SSRF protection rejects local, private, redirected, SVG, and oversized ima
 
 test('FaceCheckinController.getAvatar blocks unsafe remote URLs without leaking', async () => {
   dbState.onPromiseQuery = async () => [[{ AnhDaiDien: 'http://127.0.0.1:3306/probe.png' }]];
-  const res = mockJsonRes();
-  await FaceCheckinController.getAvatar({ params: { HoiVienID: '1' } }, res);
-  assert.equal(res.state.statusCode, 400);
-  assert.equal(res.state.body.code, 'UNSAFE_IMAGE_URL');
+  try {
+    const res = mockJsonRes();
+    await FaceCheckinController.getAvatar({ params: { HoiVienID: '1' } }, res);
+    assert.equal(res.state.statusCode, 400);
+    assert.equal(res.state.body.code, 'UNSAFE_IMAGE_URL');
+  } finally {
+    dbState.onPromiseQuery = async () => [[]];
+  }
 });
 
 test('STAFF restrictions across HoivienController and App authorization', async () => {
   const staff = { TaiKhoanID: 2, Email: 'staff@example.test', VaiTro: 'STAFF', TrangThai: 'ACTIVE' };
   const staffToken = auth.signToken(staff);
   dbState.onQuery = () => [staff];
+  dbState.onPromiseQuery = async () => [[]];
 
   for (const [method, reqPath] of [
     ['POST', '/hoivien'],
@@ -460,6 +465,7 @@ test('Controllers validate IDs and omit raw SQL error objects', () => {
 test('JWT HS256 pinning, logout revocation, and account-level revocation work immediately', async () => {
   const account = { TaiKhoanID: 42, Email: 'u42@example.test', VaiTro: 'CUSTOMER', TrangThai: 'ACTIVE' };
   dbState.onQuery = () => [account];
+  dbState.onPromiseQuery = async () => [[]];
 
   // alg: none token rejected
   const headerB64 = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');

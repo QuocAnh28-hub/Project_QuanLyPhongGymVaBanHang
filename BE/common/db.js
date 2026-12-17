@@ -1,6 +1,7 @@
 const path = require('node:path');
 const dotenv = require('dotenv');
-const postgres = require('postgres');
+const postgresModule = require('postgres');
+const postgres = typeof postgresModule === 'function' ? postgresModule : postgresModule?.default;
 const {
   getWorkerStore,
   getEnvVar,
@@ -8,7 +9,9 @@ const {
   registerRequestPool,
 } = require('./runtime-env');
 
-dotenv.config({ path: path.join(__dirname, '..', '.env') });
+if (typeof __dirname === 'string') {
+  dotenv.config({ path: path.join(__dirname, '..', '.env') });
+}
 
 let pool = null;
 
@@ -52,6 +55,13 @@ function createPool({ overrideUrl = null, isHyperdrive = false } = {}) {
   const connectSeconds = Math.max(1, Math.round(Number(getEnvVar('DB_CONNECT_TIMEOUT_MS', '10000') || 10000) / 1000));
   const local = isLocalConnection(url);
   const pooled = hyperdrive || usesTransactionPooler(url);
+
+  if (typeof postgres !== 'function') {
+    throw Object.assign(
+      new Error('Driver "postgres" không export hàm khởi tạo kết nối hợp lệ.'),
+      { status: 500, code: 'DB_DRIVER_INVALID' }
+    );
+  }
 
   return postgres(url, {
     max: maxConnections,
@@ -225,7 +235,7 @@ const db = {
 };
 
 const startupResolved = resolveDbUrl();
-if (startupResolved.url) {
+if (startupResolved.url && typeof __dirname === 'string') {
   getPool()
     .unsafe('SELECT 1 AS ok')
     .then(() => console.log('✅ Kết nối Supabase PostgreSQL thành công'))
