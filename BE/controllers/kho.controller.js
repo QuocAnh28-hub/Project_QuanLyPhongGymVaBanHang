@@ -24,7 +24,7 @@ function validateWarehousePayload(body) {
 
 const KhoController = {
   getStock: (_req, res) => {
-    db.query('SELECT KhoID,SanPhamID,SoLuongTon,NgayCapNhat FROM tonkho', (error, rows) => {
+    db.query('SELECT "KhoID", "SanPhamID", "SoLuongTon", "NgayCapNhat" FROM tonkho', (error, rows) => {
       if (error) return res.status(500).json({ message: 'Không tải được tồn kho thực tế.' });
       res.json(rows);
     });

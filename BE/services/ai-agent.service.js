@@ -1,5 +1,6 @@
 const { GoogleGenAI, Type, createPartFromFunctionResponse } = require("@google/genai");
 const db = require("../common/db");
+const { getEnvVar } = require("../common/runtime-env");
 const conversationMemory = require("./conversation-memory.service");
 const aiFallbackEngine = require("./ai-fallback-engine.service");
 
@@ -10,21 +11,22 @@ const GEMINI_TIMEOUT_MS = 20000;
 const MAX_TOOL_ROUNDS = 5;
 
 function resolvePrimaryModel() {
-  const configured = String(process.env.GEMINI_MODEL || "").trim();
+  const configured = String(getEnvVar("GEMINI_MODEL", "")).trim();
   if (!configured || INVALID_MODELS.has(configured)) {
     return DEFAULT_MODEL;
   }
   return configured;
 }
 
-const PRIMARY_MODEL = resolvePrimaryModel();
-
 let defaultAiClient = null;
+let cachedAiKey = "";
 function getAiClient() {
-  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  const apiKey = String(getEnvVar("GEMINI_API_KEY", "")).trim();
   if (!apiKey) return null;
-  if (!defaultAiClient) {
-    const useVertex = process.env.GEMINI_USE_VERTEXAI === "true" || apiKey.startsWith("AQ.");
+  const useVertex = getEnvVar("GEMINI_USE_VERTEXAI", "") === "true" || apiKey.startsWith("AQ.");
+  const cacheToken = `${useVertex ? "v" : "g"}:${apiKey}`;
+  if (!defaultAiClient || cachedAiKey !== cacheToken) {
+    cachedAiKey = cacheToken;
     defaultAiClient = useVertex
       ? new GoogleGenAI({ vertexai: true, apiKey })
       : new GoogleGenAI({ apiKey });
@@ -187,23 +189,25 @@ const functionDeclarations = [
   },
 ];
 
-// ======================== TRUY VẤN DỮ LIỆU THỰC TỪ MYSQL ========================
+// ======================== TRUY VẤN DỮ LIỆU THỰC TỪ POSTGRESQL ========================
+
+const VN_TODAY = `(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
 async function getMyProfile(accountId) {
   const [rows] = await db.promise().query(
     `SELECT
-       hv.HoiVienID,
-       hv.HoTen,
-       hv.GioiTinh,
-       hv.ChieuCao,
-       hv.CanNang,
-       hv.MucTieuTheHinh,
-       hv.TrangThai,
-       DATE_FORMAT(hv.NgayDangKy, '%d/%m/%Y') AS NgayDangKy
+       hv."HoiVienID",
+       hv."HoTen",
+       hv."GioiTinh",
+       hv."ChieuCao",
+       hv."CanNang",
+       hv."MucTieuTheHinh",
+       hv."TrangThai",
+       TO_CHAR(hv."NgayDangKy" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY') AS "NgayDangKy"
      FROM hoivien hv
-     WHERE hv.TaiKhoanID = ?
+     WHERE hv."TaiKhoanID" = $1
      LIMIT 1`,
-    [accountId]
+    [accountId],
   );
   return rows[0] || null;
 }
@@ -212,22 +216,22 @@ async function getActivePackages() {
   const q = db.promise();
   const [[packages], [durations], [privileges]] = await Promise.all([
     q.query(
-      `SELECT GoiTapID, TenGoi, MoTa, ThoiHan, Gia
+      `SELECT "GoiTapID", "TenGoi", "MoTa", "ThoiHan", "Gia"
        FROM goitap
-       WHERE TrangThai = 'ACTIVE'
-       ORDER BY Gia ASC, GoiTapID ASC`
+       WHERE "TrangThai" = 'ACTIVE'
+       ORDER BY "Gia" ASC, "GoiTapID" ASC`,
     ),
     q.query(
-      `SELECT GoiTapThoiHanID, GoiTapID, SoThang, ThangTang, GiaGoc, GiaBan
-       FROM GoiTapThoiHan
-       WHERE TrangThai = 'ACTIVE'
-       ORDER BY SoThang ASC, GoiTapThoiHanID ASC`
+      `SELECT "GoiTapThoiHanID", "GoiTapID", "SoThang", "ThangTang", "GiaGoc", "GiaBan"
+       FROM goitapthoihan
+       WHERE "TrangThai" = 'ACTIVE'
+       ORDER BY "SoThang" ASC, "GoiTapThoiHanID" ASC`,
     ),
     q.query(
-      `SELECT GoiTapID, TenQuyenLoi, MoTa
-       FROM QuyenLoiGoiTap
-       WHERE TrangThai = 'ACTIVE'
-       ORDER BY ThuTu ASC, QuyenLoiID ASC`
+      `SELECT "GoiTapID", "TenQuyenLoi", "MoTa"
+       FROM quyenloigoitap
+       WHERE "TrangThai" = 'ACTIVE'
+       ORDER BY "ThuTu" ASC, "QuyenLoiID" ASC`,
     ),
   ]);
 
@@ -244,7 +248,7 @@ async function getActivePackages() {
 
     const pkgPrivRows = privileges.filter((p) => Number(p.GoiTapID) === Number(pkg.GoiTapID));
     const pkgPrivileges = pkgPrivRows.map((p) =>
-      p.MoTa ? `${p.TenQuyenLoi} (${p.MoTa})` : p.TenQuyenLoi
+      p.MoTa ? `${p.TenQuyenLoi} (${p.MoTa})` : p.TenQuyenLoi,
     );
     const pkgPrivilegeTitles = pkgPrivRows.map((p) => p.TenQuyenLoi);
 
@@ -272,29 +276,29 @@ async function getActivePackages() {
 async function getMyMembership(accountId) {
   const [rows] = await db.promise().query(
     `SELECT
-       dk.DangKyID,
-       g.TenGoi,
-       th.SoThang,
-       th.ThangTang,
-       DATE_FORMAT(dk.NgayBatDau, '%d/%m/%Y') AS NgayBatDau,
-       DATE_FORMAT(dk.NgayKetThuc, '%d/%m/%Y') AS NgayKetThuc,
-       DATEDIFF(dk.NgayKetThuc, CURDATE()) AS SoNgayConLai,
-       dk.GiaThanhToan,
-       dk.TrangThai AS TrangThaiDangKy,
-       tt.TrangThai AS TrangThaiThanhToan,
-       tt.PhuongThucThanhToan
+       dk."DangKyID",
+       g."TenGoi",
+       th."SoThang",
+       th."ThangTang",
+       TO_CHAR(dk."NgayBatDau", 'DD/MM/YYYY') AS "NgayBatDau",
+       TO_CHAR(dk."NgayKetThuc", 'DD/MM/YYYY') AS "NgayKetThuc",
+       (dk."NgayKetThuc" - ${VN_TODAY})::int AS "SoNgayConLai",
+       dk."GiaThanhToan",
+       dk."TrangThai" AS "TrangThaiDangKy",
+       tt."TrangThai" AS "TrangThaiThanhToan",
+       tt."PhuongThucThanhToan"
      FROM hoivien hv
-     INNER JOIN dangkygoitap dk ON dk.HoiVienID = hv.HoiVienID
-     INNER JOIN goitap g ON g.GoiTapID = dk.GoiTapID
-     INNER JOIN GoiTapThoiHan th ON th.GoiTapThoiHanID = dk.GoiTapThoiHanID
-     LEFT JOIN thanhtoan tt ON tt.DangKyID = dk.DangKyID
-       AND tt.ThanhToanID = (
-         SELECT MAX(t2.ThanhToanID) FROM thanhtoan t2 WHERE t2.DangKyID = dk.DangKyID
+     INNER JOIN dangkygoitap dk ON dk."HoiVienID" = hv."HoiVienID"
+     INNER JOIN goitap g ON g."GoiTapID" = dk."GoiTapID"
+     INNER JOIN goitapthoihan th ON th."GoiTapThoiHanID" = dk."GoiTapThoiHanID"
+     LEFT JOIN thanhtoan tt ON tt."DangKyID" = dk."DangKyID"
+       AND tt."ThanhToanID" = (
+         SELECT MAX(t2."ThanhToanID") FROM thanhtoan t2 WHERE t2."DangKyID" = dk."DangKyID"
        )
-     WHERE hv.TaiKhoanID = ?
-     ORDER BY dk.DangKyID DESC
+     WHERE hv."TaiKhoanID" = $1
+     ORDER BY dk."DangKyID" DESC
      LIMIT 5`,
-    [accountId]
+    [accountId],
   );
 
   return rows.map((r) => ({
@@ -308,17 +312,17 @@ async function getMyMembership(accountId) {
 async function getMyCheckinHistory(accountId) {
   const [rows] = await db.promise().query(
     `SELECT
-       ci.CheckInID,
-       DATE_FORMAT(ci.ThoiGianCheckIn, '%H:%i %d/%m/%Y') AS ThoiGianCheckIn,
-       DATE_FORMAT(ci.ThoiGianCheckOut, '%H:%i %d/%m/%Y') AS ThoiGianCheckOut,
-       ci.TrangThai,
-       CASE WHEN ci.MaQRID IS NULL THEN 'Khuôn mặt' ELSE 'Mã QR' END AS PhuongThuc
+       ci."CheckInID",
+       TO_CHAR(ci."ThoiGianCheckIn" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY') AS "ThoiGianCheckIn",
+       TO_CHAR(ci."ThoiGianCheckOut" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY') AS "ThoiGianCheckOut",
+       ci."TrangThai",
+       CASE WHEN ci."MaQRID" IS NULL THEN 'Khuôn mặt' ELSE 'Mã QR' END AS "PhuongThuc"
      FROM hoivien hv
-     INNER JOIN checkin ci ON ci.HoiVienID = hv.HoiVienID
-     WHERE hv.TaiKhoanID = ?
-     ORDER BY ci.ThoiGianCheckIn DESC
+     INNER JOIN checkin ci ON ci."HoiVienID" = hv."HoiVienID"
+     WHERE hv."TaiKhoanID" = $1
+     ORDER BY ci."ThoiGianCheckIn" DESC
      LIMIT 10`,
-    [accountId]
+    [accountId],
   );
 
   return rows.map((r) => ({
@@ -331,18 +335,19 @@ async function getGymCrowding() {
   const q = db.promise();
   const [[liveRows], [hourRows]] = await Promise.all([
     q.query(
-      `SELECT COUNT(*) AS currentCount
+      `SELECT COUNT(*)::int AS "currentCount"
        FROM checkin
-       WHERE TrangThai = 'CHECKED_IN'
-         AND ThoiGianCheckOut IS NULL
-         AND DATE(ThoiGianCheckIn) = CURDATE()`
+       WHERE "TrangThai" = 'CHECKED_IN'
+         AND "ThoiGianCheckOut" IS NULL
+         AND ("ThoiGianCheckIn" AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = ${VN_TODAY}`,
     ),
     q.query(
-      `SELECT HOUR(ThoiGianCheckIn) AS Gio, COUNT(*) AS LuotCheckIn
+      `SELECT EXTRACT(HOUR FROM ("ThoiGianCheckIn" AT TIME ZONE 'Asia/Ho_Chi_Minh'))::int AS "Gio",
+              COUNT(*)::int AS "LuotCheckIn"
        FROM checkin
-       WHERE ThoiGianCheckIn >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
-       GROUP BY HOUR(ThoiGianCheckIn)
-       ORDER BY LuotCheckIn DESC`
+       WHERE "ThoiGianCheckIn" >= ((${VN_TODAY} - 28)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+       GROUP BY EXTRACT(HOUR FROM ("ThoiGianCheckIn" AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+       ORDER BY "LuotCheckIn" DESC`,
     ),
   ]);
 
@@ -362,22 +367,14 @@ async function getActiveEquipment(args = {}) {
   const validGroup = ["CARDIO", "STRENGTH", "MULTI"].includes(group) ? group : "";
 
   const [rows] = await db.promise().query(
-    `SELECT MayTapID, MaMay, TenMay, NhomMay, NhomCo, MoTa, SoLuong, ViTri
+    `SELECT "MayTapID", "MaMay", "TenMay", "NhomMay", "NhomCo", "MoTa", "SoLuong", "ViTri"
      FROM maytap
-     WHERE TrangThai = 'ACTIVE'
-       AND (? = '' OR NhomMay = ?)
-       AND (? = '' OR TenMay LIKE ? OR NhomCo LIKE ? OR MoTa LIKE ? OR ViTri LIKE ?)
-     ORDER BY NhomMay ASC, TenMay ASC
+     WHERE "TrangThai" = 'ACTIVE'
+       AND ($1::text = '' OR "NhomMay" = $1::text)
+       AND ($2::text = '' OR "TenMay" ILIKE $3 OR "NhomCo" ILIKE $3 OR COALESCE("MoTa", '') ILIKE $3 OR COALESCE("ViTri", '') ILIKE $3)
+     ORDER BY "NhomMay" ASC, "TenMay" ASC
      LIMIT 25`,
-    [
-      validGroup,
-      validGroup,
-      keyword,
-      `%${keyword}%`,
-      `%${keyword}%`,
-      `%${keyword}%`,
-      `%${keyword}%`,
-    ]
+    [validGroup, keyword, `%${keyword}%`],
   );
 
   return rows;
@@ -388,26 +385,26 @@ async function getActiveTrainers(args = {}) {
   const q = db.promise();
   const [[trainers], [shifts]] = await Promise.all([
     q.query(
-      `SELECT PTID, HoTen, ChuyenMon, KinhNghiem, GiaThue
+      `SELECT "PTID", "HoTen", "ChuyenMon", "KinhNghiem", "GiaThue"
        FROM pt
-       WHERE TrangThai = 'ACTIVE'
-         AND (? = '' OR HoTen LIKE ? OR ChuyenMon LIKE ?)
-       ORDER BY PTID ASC
+       WHERE "TrangThai" = 'ACTIVE'
+         AND ($1::text = '' OR "HoTen" ILIKE $2 OR COALESCE("ChuyenMon", '') ILIKE $2)
+       ORDER BY "PTID" ASC
        LIMIT 15`,
-      [keyword, `%${keyword}%`, `%${keyword}%`]
+      [keyword, `%${keyword}%`],
     ),
     q.query(
       `SELECT
-         LichPTID,
-         PTID,
-         DATE_FORMAT(NgayLam, '%d/%m/%Y') AS NgayLam,
-         TIME_FORMAT(GioBatDau, '%H:%i') AS GioBatDau,
-         TIME_FORMAT(GioKetThuc, '%H:%i') AS GioKetThuc
+         "LichPTID",
+         "PTID",
+         TO_CHAR("NgayLam", 'DD/MM/YYYY') AS "NgayLam",
+         TO_CHAR("GioBatDau", 'HH24:MI') AS "GioBatDau",
+         TO_CHAR("GioKetThuc", 'HH24:MI') AS "GioKetThuc"
        FROM lichpt
-       WHERE TrangThai = 'AVAILABLE'
-         AND NgayLam >= CURDATE()
-         AND TIMESTAMP(NgayLam, GioBatDau) > NOW()
-       ORDER BY NgayLam ASC, GioBatDau ASC`
+       WHERE "TrangThai" = 'AVAILABLE'
+         AND "NgayLam" >= ${VN_TODAY}
+         AND (("NgayLam"::timestamp + "GioBatDau") AT TIME ZONE 'Asia/Ho_Chi_Minh') > NOW()
+       ORDER BY "NgayLam" ASC, "GioBatDau" ASC`,
     ),
   ]);
 
@@ -431,23 +428,23 @@ async function getActiveTrainers(args = {}) {
 async function getMyPtBookings(accountId) {
   const [rows] = await db.promise().query(
     `SELECT
-       tp.ThuePTID,
-       p.HoTen AS HoTenPT,
-       p.ChuyenMon,
-       DATE_FORMAT(l.NgayLam, '%d/%m/%Y') AS NgayLam,
-       TIME_FORMAT(l.GioBatDau, '%H:%i') AS GioBatDau,
-       TIME_FORMAT(l.GioKetThuc, '%H:%i') AS GioKetThuc,
-       tp.GiaThue,
-       tp.TrangThai,
-       tp.GhiChu
+       tp."ThuePTID",
+       p."HoTen" AS "HoTenPT",
+       p."ChuyenMon",
+       TO_CHAR(l."NgayLam", 'DD/MM/YYYY') AS "NgayLam",
+       TO_CHAR(l."GioBatDau", 'HH24:MI') AS "GioBatDau",
+       TO_CHAR(l."GioKetThuc", 'HH24:MI') AS "GioKetThuc",
+       tp."GiaThue",
+       tp."TrangThai",
+       tp."GhiChu"
      FROM hoivien hv
-     INNER JOIN thuept tp ON tp.HoiVienID = hv.HoiVienID
-     INNER JOIN pt p ON p.PTID = tp.PTID
-     INNER JOIN lichpt l ON l.LichPTID = tp.LichPTID
-     WHERE hv.TaiKhoanID = ?
-     ORDER BY l.NgayLam DESC, l.GioBatDau DESC
+     INNER JOIN thuept tp ON tp."HoiVienID" = hv."HoiVienID"
+     INNER JOIN pt p ON p."PTID" = tp."PTID"
+     INNER JOIN lichpt l ON l."LichPTID" = tp."LichPTID"
+     WHERE hv."TaiKhoanID" = $1
+     ORDER BY l."NgayLam" DESC, l."GioBatDau" DESC
      LIMIT 10`,
-    [accountId]
+    [accountId],
   );
 
   return rows.map((r) => ({
@@ -461,20 +458,20 @@ async function getActiveProducts(args = {}) {
 
   const [rows] = await db.promise().query(
     `SELECT
-       s.SanPhamID,
-       s.TenSanPham,
-       d.TenDanhMuc,
-       s.MoTa,
-       s.GiaBan,
-       s.DonViTinh
+       s."SanPhamID",
+       s."TenSanPham",
+       d."TenDanhMuc",
+       s."MoTa",
+       s."GiaBan",
+       s."DonViTinh"
      FROM sanpham s
-     LEFT JOIN danhmuc d ON d.DanhMucID = s.DanhMucID
-     WHERE s.TrangThai = 'ACTIVE'
-       AND d.TrangThai = 'ACTIVE'
-       AND (? = '' OR s.TenSanPham LIKE ? OR s.MoTa LIKE ? OR d.TenDanhMuc LIKE ?)
-     ORDER BY s.TenSanPham ASC
+     LEFT JOIN danhmuc d ON d."DanhMucID" = s."DanhMucID"
+     WHERE s."TrangThai" = 'ACTIVE'
+       AND d."TrangThai" = 'ACTIVE'
+       AND ($1::text = '' OR s."TenSanPham" ILIKE $2 OR COALESCE(s."MoTa", '') ILIKE $2 OR COALESCE(d."TenDanhMuc", '') ILIKE $2)
+     ORDER BY s."TenSanPham" ASC
      LIMIT 20`,
-    [keyword, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`]
+    [keyword, `%${keyword}%`],
   );
 
   return rows;
@@ -483,25 +480,25 @@ async function getActiveProducts(args = {}) {
 async function getMyOrders(accountId) {
   const [rows] = await db.promise().query(
     `SELECT
-       o.DonHangID,
-       DATE_FORMAT(o.NgayDat, '%H:%i %d/%m/%Y') AS NgayDat,
-       o.TongTien,
-       o.TrangThai AS TrangThaiDon,
-       o.DiaChiGiaoHang,
-       tt.TrangThai AS TrangThaiThanhToan,
-       tt.PhuongThucThanhToan,
-       GROUP_CONCAT(CONCAT(sp.TenSanPham, ' x', ct.SoLuong) SEPARATOR ', ') AS SanPham
+       o."DonHangID",
+       TO_CHAR(o."NgayDat" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24:MI DD/MM/YYYY') AS "NgayDat",
+       o."TongTien",
+       o."TrangThai" AS "TrangThaiDon",
+       o."DiaChiGiaoHang",
+       tt."TrangThai" AS "TrangThaiThanhToan",
+       tt."PhuongThucThanhToan",
+       STRING_AGG(CASE WHEN sp."TenSanPham" IS NOT NULL THEN sp."TenSanPham" || ' x' || ct."SoLuong" END, ', ' ORDER BY ct."ChiTietDonHangID") AS "SanPham"
      FROM hoivien hv
-     INNER JOIN donhang o ON o.HoiVienID = hv.HoiVienID
-     LEFT JOIN chitietdonhang ct ON ct.DonHangID = o.DonHangID
-     LEFT JOIN sanpham sp ON sp.SanPhamID = ct.SanPhamID
-     LEFT JOIN shopcheckout sc ON sc.DonHangID = o.DonHangID
-     LEFT JOIN thanhtoan tt ON tt.ThanhToanID = sc.ThanhToanID
-     WHERE hv.TaiKhoanID = ?
-     GROUP BY o.DonHangID, tt.ThanhToanID
-     ORDER BY o.DonHangID DESC
+     INNER JOIN donhang o ON o."HoiVienID" = hv."HoiVienID"
+     LEFT JOIN chitietdonhang ct ON ct."DonHangID" = o."DonHangID"
+     LEFT JOIN sanpham sp ON sp."SanPhamID" = ct."SanPhamID"
+     LEFT JOIN shopcheckout sc ON sc."DonHangID" = o."DonHangID"
+     LEFT JOIN thanhtoan tt ON tt."ThanhToanID" = sc."ThanhToanID"
+     WHERE hv."TaiKhoanID" = $1
+     GROUP BY o."DonHangID", o."NgayDat", o."TongTien", o."TrangThai", o."DiaChiGiaoHang", tt."ThanhToanID", tt."TrangThai", tt."PhuongThucThanhToan"
+     ORDER BY o."DonHangID" DESC
      LIMIT 10`,
-    [accountId]
+    [accountId],
   );
 
   return rows.map((r) => ({
@@ -515,19 +512,19 @@ async function getMyOrders(accountId) {
 async function getActivePromotions() {
   const [rows] = await db.promise().query(
     `SELECT
-       MaKhuyenMai,
-       TenKhuyenMai,
-       PhanTramGiam,
-       SoTienGiam,
-       DieuKien,
-       DATE_FORMAT(NgayBatDau, '%d/%m/%Y') AS NgayBatDau,
-       DATE_FORMAT(NgayKetThuc, '%d/%m/%Y') AS NgayKetThuc
+       "MaKhuyenMai",
+       "TenKhuyenMai",
+       "PhanTramGiam",
+       "SoTienGiam",
+       "DieuKien",
+       TO_CHAR("NgayBatDau" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY') AS "NgayBatDau",
+       TO_CHAR("NgayKetThuc" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY') AS "NgayKetThuc"
      FROM khuyenmai
-     WHERE TrangThai = 'ACTIVE'
-       AND NgayBatDau <= NOW()
-       AND NgayKetThuc >= NOW()
-     ORDER BY NgayKetThuc ASC
-     LIMIT 15`
+     WHERE "TrangThai" = 'ACTIVE'
+       AND "NgayBatDau" <= NOW()
+       AND "NgayKetThuc" >= NOW()
+     ORDER BY "NgayKetThuc" ASC
+     LIMIT 15`,
   );
   return rows;
 }
@@ -612,10 +609,11 @@ async function runGeminiToolLoop(aiClient, message, history, accountId) {
     },
   ];
 
+  const primaryModel = resolvePrimaryModel();
   const modelsToTry =
-    PRIMARY_MODEL === FALLBACK_MODEL
-      ? [PRIMARY_MODEL]
-      : [PRIMARY_MODEL, FALLBACK_MODEL];
+    primaryModel === FALLBACK_MODEL
+      ? [primaryModel]
+      : [primaryModel, FALLBACK_MODEL];
 
   let lastError = null;
 
@@ -715,9 +713,9 @@ async function chat({ message, accountId, conversationId, aiClient }) {
 
   let currentConversationId = conversationId;
   if (!currentConversationId) {
-    currentConversationId = conversationMemory.createConversation(accountId);
+    currentConversationId = await conversationMemory.createConversationAsync(accountId);
   } else {
-    const conversation = conversationMemory.getConversation(currentConversationId, accountId);
+    const conversation = await conversationMemory.getConversationAsync(currentConversationId, accountId);
     if (!conversation) {
       throw Object.assign(
         new Error("Cuộc trò chuyện không tồn tại hoặc bạn không có quyền truy cập."),
@@ -727,13 +725,13 @@ async function chat({ message, accountId, conversationId, aiClient }) {
   }
 
   const storedHistory =
-    conversationMemory.getConversationHistory(currentConversationId, accountId) || [];
+    (await conversationMemory.getConversationHistoryAsync(currentConversationId, accountId)) || [];
 
-  conversationMemory.saveMessage(currentConversationId, accountId, "user", trimmed);
+  await conversationMemory.saveMessageAsync(currentConversationId, accountId, "user", trimmed);
 
-  const finishChat = (answer) => {
+  const finishChat = async (answer) => {
     const cleanAnswer = formatPlainText(answer);
-    conversationMemory.saveMessage(currentConversationId, accountId, "model", cleanAnswer);
+    await conversationMemory.saveMessageAsync(currentConversationId, accountId, "model", cleanAnswer);
     return {
       conversationId: currentConversationId,
       answer: cleanAnswer,

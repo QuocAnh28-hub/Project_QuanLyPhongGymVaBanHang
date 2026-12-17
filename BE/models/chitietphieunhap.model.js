@@ -1,4 +1,5 @@
 const db = require("../common/db");
+const { buildInsert, buildUpdate } = require("../common/sql-helpers");
 
 const Chitietphieunhap = (chitietphieunhap) => {
   this.ChiTietPhieuNhapID = chitietphieunhap.ChiTietPhieuNhapID;
@@ -10,7 +11,7 @@ const Chitietphieunhap = (chitietphieunhap) => {
 };
 
 Chitietphieunhap.getById = (ChiTietPhieuNhapID, callback) => {
-  const sqlString = "SELECT * FROM `chitietphieunhap` WHERE `ChiTietPhieuNhapID` = ?";
+  const sqlString = 'SELECT * FROM chitietphieunhap WHERE "ChiTietPhieuNhapID" = $1';
   db.query(sqlString, [ChiTietPhieuNhapID], (err, result) => {
     if (err) {
       return callback(err);
@@ -20,7 +21,7 @@ Chitietphieunhap.getById = (ChiTietPhieuNhapID, callback) => {
 };
 
 Chitietphieunhap.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `chitietphieunhap`";
+  const sqlString = "SELECT * FROM chitietphieunhap";
   db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
@@ -30,27 +31,35 @@ Chitietphieunhap.getAll = (callback) => {
 };
 
 Chitietphieunhap.insert = (chitietphieunhap, callback) => {
-  const sqlString = "INSERT INTO `chitietphieunhap` SET ?";
-  db.query(sqlString, chitietphieunhap, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { ChiTietPhieuNhapID: res.insertId, ...chitietphieunhap });
-  });
+  try {
+    const { text, values } = buildInsert("chitietphieunhap", chitietphieunhap, { returning: "ChiTietPhieuNhapID" });
+    db.query(text, values, (err, res) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { ChiTietPhieuNhapID: res.insertId, ...chitietphieunhap });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Chitietphieunhap.update = (chitietphieunhap, ChiTietPhieuNhapID, callback) => {
-  const sqlString = "UPDATE `chitietphieunhap` SET ? WHERE `ChiTietPhieuNhapID` = ?";
-  db.query(sqlString, [chitietphieunhap, ChiTietPhieuNhapID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật chitietphieunhap thành công" });
-  });
+  try {
+    const { text, values } = buildUpdate("chitietphieunhap", chitietphieunhap, "ChiTietPhieuNhapID", ChiTietPhieuNhapID);
+    db.query(text, values, (err) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { message: "Cập nhật chitietphieunhap thành công" });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Chitietphieunhap.delete = (ChiTietPhieuNhapID, callback) => {
-  db.query("DELETE FROM `chitietphieunhap` WHERE `ChiTietPhieuNhapID` = ?", [ChiTietPhieuNhapID], (err, res) => {
+  db.query('DELETE FROM chitietphieunhap WHERE "ChiTietPhieuNhapID" = $1', [ChiTietPhieuNhapID], (err) => {
     if (err) {
       return callback(err);
     }

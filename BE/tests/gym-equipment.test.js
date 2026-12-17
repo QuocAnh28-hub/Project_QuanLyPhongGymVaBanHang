@@ -8,14 +8,25 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   query(sql, params, callback) {
     if (typeof params === 'function') { callback = params; params = []; }
     if (sql.includes('FROM taikhoan')) return callback(null, [{ TaiKhoanID: 5, VaiTro: role, TrangThai: 'ACTIVE' }]);
-    if (sql.startsWith('SELECT * FROM maytap')) return callback(null, rows.filter(row => !sql.includes("WHERE TrangThai='ACTIVE'") || row.TrangThai === 'ACTIVE'));
+    if (sql.startsWith('SELECT * FROM maytap')) return callback(null, rows.filter(row => !sql.includes('"TrangThai" = \'ACTIVE\'') || row.TrangThai === 'ACTIVE'));
     if (sql.startsWith('INSERT INTO maytap')) {
-      if (rows.some(row => row.MaMay === params.MaMay)) return callback({ code: 'ER_DUP_ENTRY' });
-      const id = nextId++; rows.push({ ...params, MayTapID: id }); return callback(null, { insertId: id });
+      const colMatch = sql.match(/\(([^)]+)\)\s+VALUES/i);
+      const cols = colMatch ? colMatch[1].split(',').map(c => c.trim().replace(/"/g, '')) : [];
+      const payload = Array.isArray(params)
+        ? Object.fromEntries(cols.map((col, idx) => [col, params[idx]]))
+        : params;
+      if (rows.some(row => row.MaMay === payload.MaMay)) return callback({ code: '23505' });
+      const id = nextId++; rows.push({ ...payload, MayTapID: id }); return callback(null, { insertId: id });
     }
     if (sql.startsWith('UPDATE maytap')) {
-      const row = rows.find(row => row.MayTapID === params[1]);
-      if (row) Object.assign(row, params[0]);
+      const setMatch = sql.match(/SET\s+(.+?)\s+WHERE/i);
+      const cols = setMatch ? setMatch[1].split(',').map(p => p.split('=')[0].trim().replace(/"/g, '')) : [];
+      const targetId = Array.isArray(params) ? params[params.length - 1] : params[1];
+      const payload = Array.isArray(params)
+        ? Object.fromEntries(cols.map((col, idx) => [col, params[idx]]))
+        : params[0];
+      const row = rows.find(row => row.MayTapID === targetId);
+      if (row) Object.assign(row, payload);
       return callback(null, { affectedRows: row ? 1 : 0 });
     }
     if (sql.startsWith('DELETE FROM maytap')) {

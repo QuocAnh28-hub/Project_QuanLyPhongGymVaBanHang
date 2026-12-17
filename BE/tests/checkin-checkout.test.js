@@ -10,20 +10,20 @@ const dbPath = require.resolve('../common/db');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   query(sql, args, callback) {
     if (typeof args === 'function') { callback = args; args = []; }
-    if (sql.includes('SELECT TaiKhoanID, Email, VaiTro'))
+    if (sql.includes('SELECT "TaiKhoanID", "Email", "VaiTro"'))
       return callback(null, [{ TaiKhoanID: 5, Email: 'admin@example.test', VaiTro: role, TrangThai: 'ACTIVE' }]);
     if (sql.startsWith('UPDATE checkin')) {
-      assert.match(sql, /ThoiGianCheckOut = NOW\(\)/);
-      assert.match(sql, /WHERE CheckInID = \? AND TrangThai = 'CHECKED_IN' AND ThoiGianCheckOut IS NULL/);
+      assert.match(sql, /"ThoiGianCheckOut" = NOW\(\)/);
+      assert.match(sql, /WHERE "CheckInID" = \$1 AND "TrangThai" = 'CHECKED_IN' AND "ThoiGianCheckOut" IS NULL/);
       const allowed = args[0] === session.CheckInID && session.TrangThai === 'CHECKED_IN' && session.ThoiGianCheckOut === null;
       if (allowed) { session.ThoiGianCheckOut = '2026-10-07 11:00:00'; session.TrangThai = 'CHECKED_OUT'; }
       return callback(null, { affectedRows: allowed ? 1 : 0 });
     }
-    if (sql.includes('FROM checkin WHERE CheckInID'))
+    if (sql.includes('FROM checkin WHERE "CheckInID"'))
       return callback(null, args[0] === session.CheckInID ? [{ ...session }] : []);
     if (sql.includes('FROM checkin ci INNER JOIN hoivien')) {
-      assert.match(sql, /hv.AnhDaiDien/);
-      assert.match(sql, /TIMESTAMPDIFF/);
+      assert.match(sql, /hv\."AnhDaiDien"/);
+      assert.match(sql, /EXTRACT\(EPOCH FROM/);
       return callback(null, [{ ...session }]);
     }
     throw new Error(`Unexpected query (checkout must not inspect membership/payment): ${sql}`);

@@ -11,10 +11,10 @@ function setup({ target = 2, failInsert = false } = {}) {
     beginTransaction: async () => events.push('begin'), commit: async () => events.push('commit'), rollback: async () => events.push('rollback'), release: () => events.push('release'),
     query: async (sql, values) => {
       events.push(sql);
-      if (sql.includes("VaiTro = 'ADMIN'")) return [[{ TaiKhoanID: 1 }]];
-      if (sql.includes('SELECT TaiKhoanID FROM nhanvien')) return [[{ TaiKhoanID: target }]];
+      if (sql.includes('"VaiTro" = \'ADMIN\'')) return [[{ TaiKhoanID: 1 }]];
+      if (sql.includes('SELECT "TaiKhoanID" FROM nhanvien')) return [[{ TaiKhoanID: target }]];
       if (sql.includes('INSERT INTO taikhoan')) return [{ insertId: 5 }];
-      if (sql.includes('INSERT INTO nhanvien')) { if (failInsert) throw new Error('insert failed'); assert.equal(values[0].TaiKhoanID, 5); return [{ insertId: 6 }]; }
+      if (sql.includes('INSERT INTO nhanvien')) { if (failInsert) throw new Error('insert failed'); assert.ok(values.includes(5)); return [{ insertId: 6 }]; }
       return [{ affectedRows: 1 }];
     },
   };

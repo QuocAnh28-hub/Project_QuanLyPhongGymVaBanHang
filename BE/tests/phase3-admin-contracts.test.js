@@ -35,10 +35,10 @@ const handleSql = (sql, params) => {
     if (!state.orderExists) return [];
     return [state.orderRow];
   }
-  if (sql.includes('FROM `donhang` WHERE `DonHangID` = ?')) {
+  if (sql.includes('FROM donhang WHERE "DonHangID" = $1')) {
     return state.orderExists ? [{ ...state.orderRow }] : [];
   }
-  if (sql.startsWith('UPDATE donhang SET DiaChiGiaoHang')) {
+  if (sql.startsWith('UPDATE donhang SET "DiaChiGiaoHang"')) {
     state.orderRow.DiaChiGiaoHang = params[0];
     state.orderRow.GhiChu = params[1];
     return { affectedRows: state.orderExists ? 1 : 0 };
@@ -46,10 +46,10 @@ const handleSql = (sql, params) => {
   if (sql.includes('FROM chitietdonhang c')) {
     return [{ ChiTietDonHangID: 1, DonHangID: 55, SanPhamID: 3, KhoID: 1, SoLuong: 2, DonGia: '125000.00', ThanhTien: '250000.00', TenSanPham: 'Whey' }];
   }
-  if (sql.includes('FROM `hoivien` WHERE `HoiVienID` = ?')) {
+  if (sql.includes('FROM hoivien WHERE "HoiVienID" = $1')) {
     return state.memberExists ? [{ HoiVienID: 12 }] : [];
   }
-  if (sql.includes('FROM `phieunhap` WHERE `PhieuNhapID` = ?')) {
+  if (sql.includes('FROM phieunhap WHERE "PhieuNhapID" = $1')) {
     return state.receiptExists ? [{ PhieuNhapID: 8, KhoID: 1, TrangThai: 'PENDING' }] : [];
   }
   return [];

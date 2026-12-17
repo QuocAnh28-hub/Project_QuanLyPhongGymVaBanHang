@@ -7,8 +7,12 @@
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
-    "check": "node --check app.js && node --check common/db.js",
-    "test": "node --test tests/admin-auth.test.js tests/admin-employees.test.js tests/ai-agent.test.js tests/auth-security.test.js tests/checkin-checkout.test.js tests/checkin-confirmation.test.js tests/checkout-one.test.js tests/face-checkin.test.js tests/gym-equipment.test.js tests/image-upload.test.js tests/package-payment-cancel.test.js tests/package-voucher.test.js tests/phase1-security.test.js tests/phase2-domain.test.js tests/phase3-admin-contracts.test.js tests/phase5-payment-qr.test.js tests/promotions-validation.test.js tests/qr-search.test.js tests/recovery.test.js tests/register.test.js tests/shop-cart.test.js tests/shop-payment-qr.test.js tests/staff-access.test.js tests/transaction-routes.test.js tests/warehouse-allocation.test.js tests/warehouse-receipt.test.js",
+    "check": "node --check app.js && node --check common/db.js && node --check src/worker.mjs && node --check scripts/smoke-live.mjs",
+    "worker:dev": "wrangler dev",
+    "worker:check": "wrangler deploy --dry-run --outdir dist-worker",
+    "worker:deploy": "wrangler deploy",
+    "smoke:live": "node scripts/smoke-live.mjs",
+    "test": "node --test tests/admin-auth.test.js tests/admin-employees.test.js tests/ai-agent.test.js tests/auth-security.test.js tests/checkin-checkout.test.js tests/checkin-confirmation.test.js tests/checkout-one.test.js tests/face-checkin.test.js tests/gym-equipment.test.js tests/image-upload.test.js tests/package-payment-cancel.test.js tests/package-voucher.test.js tests/phase1-security.test.js tests/phase1-supabase-schema.test.js tests/phase2-domain.test.js tests/phase2-postgres-migration.test.js tests/phase3-admin-contracts.test.js tests/phase3-cloud-storage-mail.test.js tests/phase4-cloudflare-worker.test.js tests/phase5-deployment-e2e.test.js tests/phase5-payment-qr.test.js tests/promotions-validation.test.js tests/qr-search.test.js tests/recovery.test.js tests/register.test.js tests/shop-cart.test.js tests/shop-payment-qr.test.js tests/staff-access.test.js tests/transaction-routes.test.js tests/warehouse-allocation.test.js tests/warehouse-receipt.test.js",
     "test:integration": "node --test tests/crowding.test.js tests/membership-activation.test.js tests/pending-registration.test.js tests/qr-cleanup.test.js tests/shop-checkout-migration.test.js"
   },
   "engines": {
@@ -20,12 +24,15 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "hono": "^5.0.3",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.4.0",
     "mysql2": "^3.14.1",
-    "nodemailer": "^10.0.10"
+    "nodemailer": "^10.0.10",
+    "postgres": "^4.3.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10"
+    "nodemon": "^3.1.10",
+    "wrangler": "^4.175.0"
   }
 }

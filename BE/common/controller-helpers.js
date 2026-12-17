@@ -63,13 +63,16 @@ function sendDbError(res, err, fallbackMessage, options = {}) {
       ...(err.data && { data: err.data }),
     });
   }
-  if (err?.code === 'ER_DUP_ENTRY') {
+  if (err?.code === '23505' || err?.code === 'ER_DUP_ENTRY') {
     return res.status(409).json({
       message: options.duplicateMessage || 'Dữ liệu đã tồn tại.',
       code: 'DUPLICATE_ENTRY',
     });
   }
-  if (err?.code === 'ER_ROW_IS_REFERENCED_2') {
+  const isReferenced =
+    err?.code === 'ER_ROW_IS_REFERENCED_2' ||
+    (err?.code === '23503' && (err?.detail?.includes('still referenced') || res.req?.method === 'DELETE'));
+  if (isReferenced) {
     return res.status(409).json({
       message:
         options.referencedMessage ||
@@ -77,7 +80,7 @@ function sendDbError(res, err, fallbackMessage, options = {}) {
       code: 'REFERENCED_RECORD',
     });
   }
-  if (err?.code === 'ER_NO_REFERENCED_ROW_2') {
+  if (err?.code === '23503' || err?.code === 'ER_NO_REFERENCED_ROW_2') {
     return res.status(400).json({
       message: options.referenceMessage || 'Dữ liệu tham chiếu không tồn tại.',
       code: 'INVALID_REFERENCE',

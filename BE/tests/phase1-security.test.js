@@ -558,7 +558,7 @@ test('JWT HS256 pinning, logout revocation, and account-level revocation work im
   // Employee access update revokes target tokens
   const t4 = auth.signToken(account);
   dbState.onPromiseQuery = async (sql) => {
-    if (sql.includes("VaiTro = 'ADMIN'")) return [[{ TaiKhoanID: 1 }]];
+    if (sql.includes('"VaiTro" = \'ADMIN\'')) return [[{ TaiKhoanID: 1 }]];
     if (sql.includes('FROM nhanvien')) return [[{ TaiKhoanID: 42 }]];
     return [{ affectedRows: 1 }];
   };

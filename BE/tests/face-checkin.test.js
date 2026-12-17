@@ -34,7 +34,7 @@ function handleQuery(sql, params = []) {
   if (sql.startsWith('CREATE TABLE') || sql.startsWith('INSERT IGNORE') || sql.startsWith('ALTER TABLE')) {
     return [{ affectedRows: 1 }];
   }
-  if (sql.includes('FROM cauhinhcheckin WHERE ConfigID = 1')) {
+  if (sql.includes('FROM cauhinhcheckin WHERE "ConfigID" = 1')) {
     return [[{ ...settingsRow }]];
   }
   if (sql.startsWith('UPDATE cauhinhcheckin')) {
@@ -50,16 +50,16 @@ function handleQuery(sql, params = []) {
     };
     return [{ affectedRows: 1 }];
   }
-  if (sql.includes('AS totalActiveMembers')) {
+  if (sql.includes('AS "totalActiveMembers"')) {
     return [[{ totalActiveMembers: 2, membersWithAvatar: 2, enrolledCount: enrolled.length }]];
   }
   if (sql.includes('FROM nhatkynhandien l')) {
     return [logs.slice().reverse()];
   }
-  if (sql.includes('SELECT HoiVienID, HoTen, AnhDaiDien FROM hoivien WHERE HoiVienID = ?')) {
+  if (sql.includes('SELECT "HoiVienID", "HoTen", "AnhDaiDien" FROM hoivien WHERE "HoiVienID" = $1')) {
     return [Number(params[0]) === 8 ? [{ HoiVienID: 8, HoTen: 'Nguyen Van A', AnhDaiDien: memberAvatar }] : []];
   }
-  if (sql.includes('SELECT hv.HoiVienID, hv.HoTen, hv.SoDienThoai, hv.AnhDaiDien, hv.TrangThai')) {
+  if (sql.includes('SELECT hv."HoiVienID", hv."HoTen", hv."SoDienThoai", hv."AnhDaiDien", hv."TrangThai"')) {
     return [[{
       HoiVienID: 8,
       HoTen: 'Nguyen Van A',
@@ -111,10 +111,10 @@ function handleQuery(sql, params = []) {
       TrangThaiThanhToan: 'SUCCESS',
     }]];
   }
-  if (sql.includes('SELECT CheckInID FROM checkin')) {
+  if (sql.trimStart().startsWith('SELECT "CheckInID" FROM checkin')) {
     return [activeSession ? [activeSession] : []];
   }
-  if (sql.includes('SELECT HoiVienID FROM hoivien WHERE HoiVienID = ? FOR UPDATE')) {
+  if (sql.includes('SELECT "HoiVienID" FROM hoivien WHERE "HoiVienID" = $1 FOR UPDATE')) {
     return [[{ HoiVienID: 8 }]];
   }
   if (sql.startsWith('INSERT INTO checkin')) {
@@ -129,7 +129,7 @@ function handleQuery(sql, params = []) {
     activeSession = { CheckInID: row.CheckInID };
     return [{ insertId: row.CheckInID }];
   }
-  if (sql.includes('FROM checkin WHERE CheckInID = ?')) {
+  if (sql.includes('FROM checkin WHERE "CheckInID" = $1')) {
     return [[checkins[checkins.length - 1]]];
   }
   if (sql.startsWith('INSERT INTO nhatkynhandien')) {

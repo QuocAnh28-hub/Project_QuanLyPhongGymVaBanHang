@@ -1,5 +1,6 @@
 const dns = require('node:dns').promises;
 const net = require('node:net');
+const { getEnvVar, isWorkerRuntime } = require('./runtime-env');
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_FOLDERS = ['pt', 'members', 'products', 'equipment'];
@@ -105,7 +106,27 @@ function validateImagePath(value, { allowedFolders = DEFAULT_FOLDERS } = {}) {
   if (isForbiddenHostname(parsed.hostname)) {
     throw Object.assign(new Error('Không chấp nhận URL ảnh trỏ tới địa chỉ nội bộ.'), { status: 400 });
   }
+  const allowlist = String(getEnvVar('ALLOWED_IMAGE_HOSTS') || '').trim();
+  if (allowlist && !isHostInAllowlist(parsed.hostname, allowlist)) {
+    throw Object.assign(new Error('Tên miền URL ảnh không nằm trong danh sách được phép.'), { status: 400 });
+  }
   return trimmed;
+}
+
+function isHostInAllowlist(hostname, allowlist = '') {
+  const host = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  const patterns = String(allowlist || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase().replace(/\.$/, ''))
+    .filter(Boolean);
+  if (!patterns.length) return true;
+  return patterns.some((pattern) => {
+    if (pattern.startsWith('*.')) {
+      const suffix = pattern.slice(1); // '.r2.dev'
+      return host.endsWith(suffix) && host.length > suffix.length;
+    }
+    return host === pattern;
+  });
 }
 
 async function assertSafeRemoteUrl(rawUrl, { lookup = dns.lookup } = {}) {
@@ -126,7 +147,14 @@ async function assertSafeRemoteUrl(rawUrl, { lookup = dns.lookup } = {}) {
     let records;
     try {
       records = await lookup(bare, { all: true });
-    } catch {
+    } catch (lookupError) {
+      if (
+        isWorkerRuntime() &&
+        (lookupError?.code === 'ERR_NOT_IMPLEMENTED' ||
+          /not implemented/i.test(String(lookupError?.message || '')))
+      ) {
+        return parsed;
+      }
       throw Object.assign(new Error('Không phân giải được tên miền ảnh đại diện.'), { status: 404, code: 'IMAGE_HOST_UNRESOLVED' });
     }
     if (!Array.isArray(records) || !records.length || records.some((entry) => isPrivateIp(entry.address))) {
@@ -173,8 +201,10 @@ async function fetchSafeImage(rawUrl, { fetchImpl = fetch, lookup = dns.lookup, 
 }
 
 module.exports = {
+  MAX_IMAGE_BYTES,
   isPrivateIp,
   isForbiddenHostname,
+  isHostInAllowlist,
   validateImagePath,
   assertSafeRemoteUrl,
   fetchSafeImage,

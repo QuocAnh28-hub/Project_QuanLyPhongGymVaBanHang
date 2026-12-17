@@ -5,7 +5,7 @@ const { positiveInteger, isValidYmdDate, isValidEmail, sendDbError } = require('
 
 function invalidateFaceVector(hoiVienId) {
   if (!hoiVienId) return;
-  db.query('DELETE FROM hoivienkhuonmat WHERE HoiVienID = ?', [hoiVienId], () => {});
+  db.query('DELETE FROM hoivienkhuonmat WHERE "HoiVienID" = $1', [hoiVienId], () => {});
 }
 
 const editableByAccount = ['HoTen', 'NgaySinh', 'GioiTinh', 'SoDienThoai', 'DiaChi', 'AnhDaiDien', 'ChieuCao', 'CanNang', 'MucTieuTheHinh'];

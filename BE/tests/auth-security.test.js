@@ -40,7 +40,7 @@ test('clients use backend auth and account responses do not select password', ()
   const websiteApi = fs.readFileSync(path.join(root, 'Website/src/services/api.ts'), 'utf8');
   assert.doesNotMatch(mobile, /getAccounts\(|\.MatKhau\s*===|const SEED/);
   assert.match(mobile, /restoreAccount\(\)/);
-  assert.match(model, /SELECT TaiKhoanID, Email, VaiTro, TrangThai, NgayTao/);
+  assert.match(model, /SELECT "TaiKhoanID", "Email", "VaiTro", "TrangThai", "NgayTao"/);
   assert.match(websiteCatalog, /apiRequest/);
   assert.match(websiteApi, /adminFetch/);
 });

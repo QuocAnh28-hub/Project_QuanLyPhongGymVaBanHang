@@ -1,0 +1,30 @@
+# Local Cloudflare Workers secrets (`wrangler dev` reads BE/.dev.vars automatically)
+# Copy this file to BE/.dev.vars and fill real secrets (never commit BE/.dev.vars).
+
+AUTH_TOKEN_SECRET=replace_with_long_random_secret
+CHECKIN_TOKEN_SECRET=replace_with_checkin_qr_secret
+CHECKIN_GATE_KEY=replace_with_gate_key
+GEMINI_API_KEY=replace_with_gemini_api_key
+
+# HTTPS Email API (Resend or Brevo)
+RESEND_API_KEY=
+BREVO_API_KEY=
+MAIL_FROM="QA-Gym <no-reply@example.com>"
+
+# Fallback Postgres URL when running `wrangler dev` without Hyperdrive binding
+SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+# Cloudflare R2 / Supabase Storage credentials
+R2_PUBLIC_URL=https://media.example.com
+MEDIA_PUBLIC_BASE_URL=https://media.example.com
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET=qa-gym-media
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+
+# VietQR Payment
+SHOP_BANK_BIN=970407
+SHOP_BANK_ACCOUNT=19036000000001
+SHOP_BANK_NAME=QA GYM CENTER

@@ -11,3 +11,5 @@ npm-debug.log*
 Mobile/.expo/
 Mobile/dist/
 Website/dist/
+supabase/.temp/
+supabase/.branches/

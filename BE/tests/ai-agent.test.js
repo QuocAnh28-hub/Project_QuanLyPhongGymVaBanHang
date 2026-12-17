@@ -10,7 +10,7 @@ function createMockDb() {
     promise() {
       return {
         async query(sql, params = []) {
-          if (sql.includes("FROM hoivien hv") && sql.includes("hv.MucTieuTheHinh")) {
+          if (sql.includes("FROM hoivien hv") && sql.includes('"MucTieuTheHinh"')) {
             return [[{
               HoiVienID: 21,
               HoTen: "Đỗ Hữu Quốc Ánh",
@@ -22,19 +22,19 @@ function createMockDb() {
               NgayDangKy: "01/10/2026",
             }]];
           }
-          if (sql.includes("FROM goitap") && sql.includes("WHERE TrangThai = 'ACTIVE'")) {
-            return [[
-              { GoiTapID: 1, TenGoi: "Gói Khởi Động", MoTa: "Cơ bản", ThoiHan: 30, Gia: 390000 },
-              { GoiTapID: 2, TenGoi: "Gói VIP Platinum", MoTa: "Full dịch vụ + PT", ThoiHan: 360, Gia: 4900000 },
-            ]];
-          }
-          if (sql.includes("FROM GoiTapThoiHan")) {
+          if (sql.includes("FROM goitapthoihan")) {
             return [[
               { GoiTapThoiHanID: 1, GoiTapID: 1, SoThang: 1, ThangTang: 0, GiaGoc: 450000, GiaBan: 390000 },
               { GoiTapThoiHanID: 2, GoiTapID: 2, SoThang: 12, ThangTang: 2, GiaGoc: 6000000, GiaBan: 4900000 },
             ]];
           }
-          if (sql.includes("FROM QuyenLoiGoiTap")) {
+          if (/FROM goitap\b/.test(sql) && sql.includes('"TrangThai" = \'ACTIVE\'')) {
+            return [[
+              { GoiTapID: 1, TenGoi: "Gói Khởi Động", MoTa: "Cơ bản", ThoiHan: 30, Gia: 390000 },
+              { GoiTapID: 2, TenGoi: "Gói VIP Platinum", MoTa: "Full dịch vụ + PT", ThoiHan: 360, Gia: 4900000 },
+            ]];
+          }
+          if (sql.includes("FROM quyenloigoitap")) {
             return [[
               { GoiTapID: 1, TenQuyenLoi: "Tập mọi khu máy", MoTa: "" },
               { GoiTapID: 2, TenQuyenLoi: "Xông hơi & PT", MoTa: "2 buổi miễn phí" },
@@ -65,10 +65,10 @@ function createMockDb() {
               PhuongThuc: "Khuôn mặt",
             }]];
           }
-          if (sql.includes("AS currentCount")) {
+          if (sql.includes('AS "currentCount"')) {
             return [[{ currentCount: 12 }]];
           }
-          if (sql.includes("AS LuotCheckIn")) {
+          if (sql.includes('AS "LuotCheckIn"')) {
             return [[
               { Gio: 18, LuotCheckIn: 45 },
               { Gio: 10, LuotCheckIn: 5 },

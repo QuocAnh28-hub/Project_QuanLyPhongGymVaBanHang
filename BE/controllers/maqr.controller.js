@@ -1,10 +1,11 @@
 const crypto = require('crypto');
 const Maqr = require('../models/maqr.model');
 const { positiveInteger, sendDbError } = require('../common/controller-helpers');
+const { getEnvVar } = require('../common/runtime-env');
 
 function ownerId(token) {
   try {
-    const parts = token.split('.'), secret = process.env.CHECKIN_TOKEN_SECRET;
+    const parts = token.split('.'), secret = getEnvVar('CHECKIN_TOKEN_SECRET');
     if (parts.length !== 3 || parts[0] !== 'v1' || !secret) return null;
     const expected = crypto.createHmac('sha256', secret).update(`${parts[0]}.${parts[1]}`).digest();
     const received = Buffer.from(parts[2], 'base64url');

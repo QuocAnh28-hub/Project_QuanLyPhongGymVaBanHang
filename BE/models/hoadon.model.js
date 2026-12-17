@@ -1,4 +1,5 @@
 const db = require("../common/db");
+const { buildInsert, buildUpdate } = require("../common/sql-helpers");
 
 const Hoadon = (hoadon) => {
   this.HoaDonID = hoadon.HoaDonID;
@@ -10,7 +11,7 @@ const Hoadon = (hoadon) => {
 };
 
 Hoadon.getById = (HoaDonID, callback) => {
-  const sqlString = "SELECT * FROM `hoadon` WHERE `HoaDonID` = ?";
+  const sqlString = 'SELECT * FROM hoadon WHERE "HoaDonID" = $1';
   db.query(sqlString, [HoaDonID], (err, result) => {
     if (err) {
       return callback(err);
@@ -20,7 +21,7 @@ Hoadon.getById = (HoaDonID, callback) => {
 };
 
 Hoadon.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `hoadon`";
+  const sqlString = "SELECT * FROM hoadon";
   db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
@@ -30,27 +31,35 @@ Hoadon.getAll = (callback) => {
 };
 
 Hoadon.insert = (hoadon, callback) => {
-  const sqlString = "INSERT INTO `hoadon` SET ?";
-  db.query(sqlString, hoadon, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { HoaDonID: res.insertId, ...hoadon });
-  });
+  try {
+    const { text, values } = buildInsert("hoadon", hoadon, { returning: "HoaDonID" });
+    db.query(text, values, (err, res) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { HoaDonID: res.insertId, ...hoadon });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Hoadon.update = (hoadon, HoaDonID, callback) => {
-  const sqlString = "UPDATE `hoadon` SET ? WHERE `HoaDonID` = ?";
-  db.query(sqlString, [hoadon, HoaDonID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật hoadon thành công" });
-  });
+  try {
+    const { text, values } = buildUpdate("hoadon", hoadon, "HoaDonID", HoaDonID);
+    db.query(text, values, (err) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { message: "Cập nhật hoadon thành công" });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Hoadon.delete = (HoaDonID, callback) => {
-  db.query("DELETE FROM `hoadon` WHERE `HoaDonID` = ?", [HoaDonID], (err, res) => {
+  db.query('DELETE FROM hoadon WHERE "HoaDonID" = $1', [HoaDonID], (err) => {
     if (err) {
       return callback(err);
     }

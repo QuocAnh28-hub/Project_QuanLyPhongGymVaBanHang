@@ -17,22 +17,22 @@ let pending = Promise.resolve();
 
 function execute(sql, args = [], data = state) {
   statements.push(sql);
-  if (sql.includes('SELECT TaiKhoanID, Email, VaiTro'))
+  if (sql.includes('SELECT "TaiKhoanID", "Email", "VaiTro"'))
     return [{ TaiKhoanID: 5, Email: 'test@example.test', VaiTro: role, TrangThai: 'ACTIVE' }];
-  if (sql.includes('FROM taikhoan tk') && sql.includes('selected.DangKyID'))
+  if (sql.includes('FROM taikhoan tk') && sql.includes('selected."DangKyID"'))
     return [{ ...membership, TrangThaiThanhToan: payment }];
   if (sql.startsWith('INSERT INTO maqr')) {
     const id = nextQr++;
     data.codes.push({ MaQRID: id, MaCode: args[0], NgayHetHan: new Date(args[1] * 1000), TrangThai: 'ACTIVE' });
     return { insertId: id };
   }
-  if (sql.startsWith('SELECT MaCode FROM maqr')) return data.codes.filter(row => row.MaQRID === args[0]);
-  if (sql.includes('FROM maqr WHERE MaCode')) return data.codes.filter(row => row.MaCode === args[0]);
-  if (sql.startsWith('SELECT HoiVienID FROM hoivien')) return [{ HoiVienID: membership.HoiVienID }];
+  if (sql.startsWith('SELECT "MaCode" FROM maqr')) return data.codes.filter(row => row.MaQRID === args[0]);
+  if (sql.includes('FROM maqr WHERE "MaCode"')) return data.codes.filter(row => row.MaCode === args[0]);
+  if (sql.startsWith('SELECT "HoiVienID" FROM hoivien')) return [{ HoiVienID: membership.HoiVienID }];
   if (sql.includes('FROM dangkygoitap dk') && sql.includes('INNER JOIN hoivien'))
     return args[0] === membership.DangKyID && args[1] === membership.HoiVienID ? [{ ...membership }] : [];
-  if (sql.includes('SELECT TrangThai FROM thanhtoan')) return payment ? [{ TrangThai: payment }] : [];
-  if (sql.startsWith('SELECT CheckInID FROM checkin'))
+  if (sql.includes('SELECT "TrangThai" FROM thanhtoan')) return payment ? [{ TrangThai: payment }] : [];
+  if (sql.startsWith('SELECT "CheckInID" FROM checkin'))
     return data.sessions.filter(row => row.HoiVienID === args[0] && row.TrangThai === 'CHECKED_IN');
   if (sql.includes('INSERT INTO checkin')) {
     const row = { CheckInID: data.sessions.length + 1, HoiVienID: args[0], MaQRID: args[1],
@@ -44,7 +44,7 @@ function execute(sql, args = [], data = state) {
     data.codes.find(row => row.MaQRID === args[0]).TrangThai = 'INACTIVE';
     return { affectedRows: 1 };
   }
-  if (sql.includes('FROM checkin WHERE CheckInID')) return data.sessions.filter(row => row.CheckInID === args[0]);
+  if (sql.includes('FROM checkin WHERE "CheckInID"')) return data.sessions.filter(row => row.CheckInID === args[0]);
   if (sql.includes('FROM checkin ci INNER JOIN hoivien'))
     return data.sessions.map(row => ({ ...row, HoTen: membership.HoTen, SoDienThoai: membership.SoDienThoai }));
   throw new Error(`Unexpected query: ${sql}`);
@@ -152,7 +152,7 @@ test('QR and short code preview, eligibility, confirmation, replay and active-se
     assert.deepEqual(confirmations.map(x => x.status).sort(), [201, 409]);
     assert.equal(state.sessions.length, 1);
     assert.equal(state.sessions[0].TrangThai, 'CHECKED_IN');
-    assert.ok(statements.some(sql => sql === 'SELECT HoiVienID FROM hoivien WHERE HoiVienID = ? FOR UPDATE'));
+    assert.ok(statements.some(sql => sql === 'SELECT "HoiVienID" FROM hoivien WHERE "HoiVienID" = $1 FOR UPDATE'));
     const used = confirmations[0].status === 201 ? qr : second;
     const unused = confirmations[0].status === 201 ? second : qr;
     assert.equal((await confirm(used.token)).status, 409);

@@ -16,10 +16,10 @@ async function run({ method = 'POST', body = { productId: 5, quantity: 2 }, acco
     rollback: async () => calls.push('rollback'), release: () => calls.push('release'),
     query: async (sql, values) => {
       calls.push({ sql, values });
-      if (sql.includes('SELECT h.HoiVienID')) return [member ? [{ HoiVienID: 8 }] : []];
-      if (sql.includes('SELECT GioHangID')) return [cart ? [cart] : []];
-      if (sql.includes('SELECT s.SanPhamID')) return [available ? [{ SanPhamID: 5 }] : []];
-      if (sql.includes('SELECT SoLuong')) return [existing ? [{ SoLuong: existing }] : []];
+      if (sql.includes('SELECT h."HoiVienID"')) return [member ? [{ HoiVienID: 8 }] : []];
+      if (sql.includes('SELECT "GioHangID"')) return [cart ? [cart] : []];
+      if (sql.includes('SELECT s."SanPhamID"')) return [available ? [{ SanPhamID: 5 }] : []];
+      if (sql.includes('SELECT "SoLuong"')) return [existing ? [{ SoLuong: existing }] : []];
       if (sql.includes('INSERT INTO giohang')) return [{ insertId: 10 }];
       if (failure && sql.includes('INSERT INTO chitietgiohang')) throw new Error('db unavailable');
       if (sql.includes('SELECT s.*')) return [[{ SanPhamID: 5, SoLuong: 5, GiaBan: '10000.00' }]];
@@ -42,10 +42,10 @@ test('reject invalid IDs and quantities before any database work', async () => {
 test('resolve active customer member and add to existing quantity', async () => {
   const { res, calls, writes } = await run();
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(writes[0].values, [9, 5, 5, 5]);
-  const memberQuery = calls.find(c => c.sql?.includes('SELECT h.HoiVienID'));
+  assert.deepEqual(writes[0].values, [9, 5, 5]);
+  const memberQuery = calls.find(c => c.sql?.includes('SELECT h."HoiVienID"'));
   assert.match(memberQuery.sql, /FOR UPDATE/);
-  assert.match(memberQuery.sql, /t.TrangThai = 'ACTIVE'/);
+  assert.match(memberQuery.sql, /t\."TrangThai" = 'ACTIVE'/);
   assert.deepEqual(memberQuery.values, [7]);
   assert.deepEqual(calls.slice(-2), ['commit', 'release']);
 });
@@ -62,7 +62,7 @@ test('cumulative quantity cannot exceed limit', async () => {
 });
 test('PUT replaces quantity and zero removes unavailable products', async () => {
   const updated = await run({ method: 'PUT' });
-  assert.deepEqual(updated.writes[0].values, [9, 5, 2, 2]);
+  assert.deepEqual(updated.writes[0].values, [9, 5, 2]);
   const removed = await run({ method: 'PUT', body: { productId: 5, quantity: 0 }, available: false });
   assert.equal(removed.res.statusCode, 200);
   assert.match(removed.writes[0].sql, /^DELETE FROM chitietgiohang/);
@@ -71,14 +71,14 @@ test('PUT replaces quantity and zero removes unavailable products', async () => 
 test('create member cart on first addition; GET does not create a cart', async () => {
   const added = await run({ cart: null, existing: 0 });
   assert.deepEqual(added.writes[0].values, [8]);
-  assert.deepEqual(added.writes[1].values, [10, 5, 2, 2]);
+  assert.deepEqual(added.writes[1].values, [10, 5, 2]);
   const read = await run({ method: 'GET', body: undefined, cart: null });
   assert.equal(read.res.statusCode, 200); assert.deepEqual(read.writes, []);
 });
 test('completed cart is cleared before being reused', async () => {
   const { writes } = await run({ cart: { GioHangID: 9, TrangThai: 'COMPLETED' }, existing: 0 });
   assert.match(writes[0].sql, /^DELETE/); assert.match(writes[1].sql, /^UPDATE giohang/);
-  assert.deepEqual(writes[2].values, [9, 5, 2, 2]);
+  assert.deepEqual(writes[2].values, [9, 5, 2]);
 });
 test('database failure rolls back and releases connection without leaking SQL errors', async () => {
   const { res, calls } = await run({ failure: true });

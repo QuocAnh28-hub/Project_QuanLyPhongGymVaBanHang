@@ -19,6 +19,10 @@ test('media URL preserves external images and resolves backend uploads', () => {
     assert.equal(resolveMediaUrl(value), value);
   for (const folder of ['members', 'pt', 'products'])
     assert.equal(resolveMediaUrl(`/uploads/${folder}/a.webp`), `http://192.168.1.10:3000/uploads/${folder}/a.webp`);
+  assert.equal(
+    resolveMediaUrl('/uploads/products/whey.webp', 'https://media.qagym.vn/'),
+    'https://media.qagym.vn/products/whey.webp',
+  );
 });
 
 test('image falls back after a load error and uses a newly updated image', () => {

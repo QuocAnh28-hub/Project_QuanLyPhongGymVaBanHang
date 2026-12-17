@@ -1,4 +1,5 @@
 const db = require("../common/db");
+const { buildInsert, buildUpdate } = require("../common/sql-helpers");
 
 const Kho = (kho) => {
   this.KhoID = kho.KhoID;
@@ -9,7 +10,7 @@ const Kho = (kho) => {
 };
 
 Kho.getById = (KhoID, callback) => {
-  const sqlString = "SELECT * FROM `kho` WHERE `KhoID` = ?";
+  const sqlString = 'SELECT * FROM kho WHERE "KhoID" = $1';
   db.query(sqlString, [KhoID], (err, result) => {
     if (err) {
       return callback(err);
@@ -19,7 +20,7 @@ Kho.getById = (KhoID, callback) => {
 };
 
 Kho.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `kho`";
+  const sqlString = "SELECT * FROM kho";
   db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
@@ -29,27 +30,35 @@ Kho.getAll = (callback) => {
 };
 
 Kho.insert = (kho, callback) => {
-  const sqlString = "INSERT INTO `kho` SET ?";
-  db.query(sqlString, kho, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { KhoID: res.insertId, ...kho });
-  });
+  try {
+    const { text, values } = buildInsert("kho", kho, { returning: "KhoID" });
+    db.query(text, values, (err, res) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { KhoID: res.insertId, ...kho });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Kho.update = (kho, KhoID, callback) => {
-  const sqlString = "UPDATE `kho` SET ? WHERE `KhoID` = ?";
-  db.query(sqlString, [kho, KhoID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật kho thành công" });
-  });
+  try {
+    const { text, values } = buildUpdate("kho", kho, "KhoID", KhoID);
+    db.query(text, values, (err) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { message: "Cập nhật kho thành công" });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Kho.delete = (KhoID, callback) => {
-  db.query("DELETE FROM `kho` WHERE `KhoID` = ?", [KhoID], (err, res) => {
+  db.query('DELETE FROM kho WHERE "KhoID" = $1', [KhoID], (err) => {
     if (err) {
       return callback(err);
     }

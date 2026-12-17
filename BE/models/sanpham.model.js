@@ -1,4 +1,5 @@
 const db = require("../common/db");
+const { buildInsert, buildUpdate } = require("../common/sql-helpers");
 
 const Sanpham = (sanpham) => {
   this.SanPhamID = sanpham.SanPhamID;
@@ -12,7 +13,7 @@ const Sanpham = (sanpham) => {
 };
 
 Sanpham.getById = (SanPhamID, callback) => {
-  const sqlString = "SELECT * FROM `sanpham` WHERE `SanPhamID` = ?";
+  const sqlString = 'SELECT * FROM sanpham WHERE "SanPhamID" = $1';
   db.query(sqlString, [SanPhamID], (err, result) => {
     if (err) {
       return callback(err);
@@ -22,7 +23,7 @@ Sanpham.getById = (SanPhamID, callback) => {
 };
 
 Sanpham.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `sanpham`";
+  const sqlString = "SELECT * FROM sanpham";
   db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
@@ -32,27 +33,35 @@ Sanpham.getAll = (callback) => {
 };
 
 Sanpham.insert = (sanpham, callback) => {
-  const sqlString = "INSERT INTO `sanpham` SET ?";
-  db.query(sqlString, sanpham, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { SanPhamID: res.insertId, ...sanpham });
-  });
+  try {
+    const { text, values } = buildInsert("sanpham", sanpham, { returning: "SanPhamID" });
+    db.query(text, values, (err, res) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { SanPhamID: res.insertId, ...sanpham });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Sanpham.update = (sanpham, SanPhamID, callback) => {
-  const sqlString = "UPDATE `sanpham` SET ? WHERE `SanPhamID` = ?";
-  db.query(sqlString, [sanpham, SanPhamID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { message: "Cập nhật sanpham thành công" });
-  });
+  try {
+    const { text, values } = buildUpdate("sanpham", sanpham, "SanPhamID", SanPhamID);
+    db.query(text, values, (err) => {
+      if (err) {
+        return callback(err);
+      }
+      callback(null, { message: "Cập nhật sanpham thành công" });
+    });
+  } catch (err) {
+    callback(err);
+  }
 };
 
 Sanpham.delete = (SanPhamID, callback) => {
-  db.query("DELETE FROM `sanpham` WHERE `SanPhamID` = ?", [SanPhamID], (err, res) => {
+  db.query('DELETE FROM sanpham WHERE "SanPhamID" = $1', [SanPhamID], (err) => {
     if (err) {
       return callback(err);
     }

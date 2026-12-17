@@ -6,6 +6,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const cors = require('cors');
 const db = require('./common/db');
+const { getEnvVar } = require('./common/runtime-env');
 const { requireAuth } = require('./middleware/auth');
 
 const app = express();
@@ -14,28 +15,29 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 app.disable('x-powered-by');
 
-const corsOrigins = (process.env.CORS_ORIGINS || '*')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const resolveCorsOrigins = () =>
+  String(getEnvVar('CORS_ORIGINS', '*') || '*')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
-const corsOptions = {
-  origin(origin, callback) {
-    // Native apps/Postman/curl thường không gửi Origin.
-    if (!origin || corsOrigins.includes('*') || corsOrigins.includes(origin)) {
-      return callback(null, true);
-    }
+const corsMiddleware = cors((req, callback) => {
+  const corsOrigins = resolveCorsOrigins();
+  const origin = req.get('Origin');
+  if (!origin || corsOrigins.includes('*') || corsOrigins.includes(origin)) {
+    return callback(null, {
+      origin: true,
+      credentials: !corsOrigins.includes('*'),
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    });
+  }
+  const error = new Error(`Origin không được CORS cho phép: ${origin}`);
+  error.status = 403;
+  return callback(error);
+});
 
-    const error = new Error(`Origin không được CORS cho phép: ${origin}`);
-    error.status = 403;
-    return callback(error);
-  },
-  credentials: !corsOrigins.includes('*'),
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-};
-
-app.use(cors(corsOptions));
+app.use(corsMiddleware);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
@@ -56,7 +58,7 @@ app.get('/health', (req, res) => {
         status: 'degraded',
         api: 'ok',
         database: 'error',
-        message: process.env.NODE_ENV !== 'production' ? err.message : 'Database connection error'
+        message: getEnvVar('NODE_ENV') !== 'production' ? err.message : 'Database connection error'
       });
     }
 
@@ -69,38 +71,38 @@ app.get('/health', (req, res) => {
 });
 
 const routes = [
-  ['/ai-agent', './routes/ai-agent.route'],
-  ['/auth/admin', './routes/admin-auth.route'],
-  ['/auth', './routes/auth.route', 'router'],
-  ['/auth', './routes/recovery.route'],
-  ['/apdungkhuyenmaidonhang', './routes/apdungkhuyenmaidonhang.route'],
-  ['/apdungkhuyenmaigoitap', './routes/apdungkhuyenmaigoitap.route'],
-  ['/apdungkhuyenmaipt', './routes/apdungkhuyenmaipt.route'],
-  ['/checkin', './routes/checkin.route'],
-  ['/chitietdonhang', './routes/chitietdonhang.route'],
-  ['/chitietgiohang', './routes/chitietgiohang.route'],
-  ['/chitietphieunhap', './routes/chitietphieunhap.route'],
-  ['/dangkygoitap', './routes/dangkygoitap.route'],
-  ['/danhmuc', './routes/danhmuc.route'],
-  ['/donhang', './routes/donhang.route'],
-  ['/giohang', './routes/giohang.route'],
-  ['/goitap', './routes/goitap.route'],
-  ['/hoadon', './routes/hoadon.route'],
-  ['/hoivien', './routes/hoivien.route'],
-  ['/kho', './routes/kho.route'],
-  ['/khuyenmai', './routes/khuyenmai.route'],
-  ['/lichpt', './routes/lichpt.route'],
-  ['/maqr', './routes/maqr.route'],
-  ['/maytap', './routes/maytap.route'],
-  ['/nhanvien', './routes/nhanvien.route'],
-  ['/phieunhap', './routes/phieunhap.route'],
-  ['/pt', './routes/pt.route'],
-  ['/reports', './routes/report.route'],
-  ['/sanpham', './routes/sanpham.route'],
-  ['/taikhoan', './routes/taikhoan.route'],
-  ['/thanhtoan', './routes/thanhtoan.route'],
-  ['/thongbao', './routes/thongbao.route'],
-  ['/thuept', './routes/thuept.route']
+  ['/ai-agent', require('./routes/ai-agent.route')],
+  ['/auth/admin', require('./routes/admin-auth.route')],
+  ['/auth', require('./routes/auth.route').router],
+  ['/auth', require('./routes/recovery.route')],
+  ['/apdungkhuyenmaidonhang', require('./routes/apdungkhuyenmaidonhang.route')],
+  ['/apdungkhuyenmaigoitap', require('./routes/apdungkhuyenmaigoitap.route')],
+  ['/apdungkhuyenmaipt', require('./routes/apdungkhuyenmaipt.route')],
+  ['/checkin', require('./routes/checkin.route')],
+  ['/chitietdonhang', require('./routes/chitietdonhang.route')],
+  ['/chitietgiohang', require('./routes/chitietgiohang.route')],
+  ['/chitietphieunhap', require('./routes/chitietphieunhap.route')],
+  ['/dangkygoitap', require('./routes/dangkygoitap.route')],
+  ['/danhmuc', require('./routes/danhmuc.route')],
+  ['/donhang', require('./routes/donhang.route')],
+  ['/giohang', require('./routes/giohang.route')],
+  ['/goitap', require('./routes/goitap.route')],
+  ['/hoadon', require('./routes/hoadon.route')],
+  ['/hoivien', require('./routes/hoivien.route')],
+  ['/kho', require('./routes/kho.route')],
+  ['/khuyenmai', require('./routes/khuyenmai.route')],
+  ['/lichpt', require('./routes/lichpt.route')],
+  ['/maqr', require('./routes/maqr.route')],
+  ['/maytap', require('./routes/maytap.route')],
+  ['/nhanvien', require('./routes/nhanvien.route')],
+  ['/phieunhap', require('./routes/phieunhap.route')],
+  ['/pt', require('./routes/pt.route')],
+  ['/reports', require('./routes/report.route')],
+  ['/sanpham', require('./routes/sanpham.route')],
+  ['/taikhoan', require('./routes/taikhoan.route')],
+  ['/thanhtoan', require('./routes/thanhtoan.route')],
+  ['/thongbao', require('./routes/thongbao.route')],
+  ['/thuept', require('./routes/thuept.route')],
 ];
 
 const adminOnly = new Set([
@@ -159,13 +161,13 @@ async function authorizeApi(req, res, next) {
     || req.body?.DangKyID;
   if (registration) {
     resourceId = Number(registration);
-    ownershipSql = 'SELECT 1 FROM dangkygoitap d JOIN hoivien h ON h.HoiVienID=d.HoiVienID WHERE d.DangKyID=? AND h.TaiKhoanID=?';
+    ownershipSql = 'SELECT 1 FROM dangkygoitap d JOIN hoivien h ON h."HoiVienID" = d."HoiVienID" WHERE d."DangKyID" = $1 AND h."TaiKhoanID" = $2';
   } else if ((resourceId = Number(fullPath.match(/^\/thanhtoan\/package\/(\d+)$/)?.[1]))) {
-    ownershipSql = 'SELECT 1 FROM thanhtoan t JOIN hoivien h ON h.HoiVienID=t.HoiVienID WHERE t.ThanhToanID=? AND h.TaiKhoanID=?';
+    ownershipSql = 'SELECT 1 FROM thanhtoan t JOIN hoivien h ON h."HoiVienID" = t."HoiVienID" WHERE t."ThanhToanID" = $1 AND h."TaiKhoanID" = $2';
   } else if ((resourceId = Number(fullPath.match(/^\/thuept\/(?:detail\/)?(\d+)(?:\/cancel)?$/)?.[1]))) {
-    ownershipSql = 'SELECT 1 FROM thuept t JOIN hoivien h ON h.HoiVienID=t.HoiVienID WHERE t.ThuePTID=? AND h.TaiKhoanID=?';
+    ownershipSql = 'SELECT 1 FROM thuept t JOIN hoivien h ON h."HoiVienID" = t."HoiVienID" WHERE t."ThuePTID" = $1 AND h."TaiKhoanID" = $2';
   } else if ((resourceId = Number(fullPath.match(/^\/thongbao\/(\d+)\/read$/)?.[1]))) {
-    ownershipSql = 'SELECT 1 FROM thongbao WHERE ThongBaoID=? AND TaiKhoanID=?';
+    ownershipSql = 'SELECT 1 FROM thongbao WHERE "ThongBaoID" = $1 AND "TaiKhoanID" = $2';
   }
   if (ownershipSql) {
     const [rows] = await db.promise().query(ownershipSql, [resourceId, req.auth.TaiKhoanID]);
@@ -178,8 +180,7 @@ function protectApi(req, res, next) {
   if (req.baseUrl === '/taikhoan' && req.method === 'POST' && req.path === '/register') return next();
   requireAuth(req, res, error => error ? next(error) : Promise.resolve(authorizeApi(req, res, next)).catch(next));
 }
-routes.forEach(([basePath, modulePath, property]) => {
-  const route = property ? require(modulePath)[property] : require(modulePath);
+routes.forEach(([basePath, route]) => {
   app.use(basePath, basePath.startsWith('/auth') ? route : [protectApi, route]);
 });
 
@@ -200,15 +201,16 @@ app.use((err, req, res, next) => {
   }
 
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+  const isProd = getEnvVar('NODE_ENV') === 'production';
   const safeMessage = status === 400
     ? 'Dữ liệu JSON không hợp lệ'
-    : (status >= 500 && process.env.NODE_ENV === 'production'
+    : (status >= 500 && isProd
       ? 'Lỗi máy chủ'
       : (err.message || 'Lỗi máy chủ'));
 
   return res.status(status).json({
     message: safeMessage,
-    ...(process.env.NODE_ENV !== 'production' && { error: err.message })
+    ...(!isProd && { error: err.message })
   });
 });
 
@@ -235,7 +237,7 @@ if (require.main === module) {
     console.log(`\n${signal} - đang đóng backend...`);
     server.close(() => {
       db.end(() => {
-        console.log('✅ Đã đóng HTTP server và MySQL pool.');
+        console.log('✅ Đã đóng HTTP server và PostgreSQL pool.');
         process.exit(0);
       });
     });

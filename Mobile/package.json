@@ -49,6 +49,8 @@
     "web": "expo start --web",
     "lint": "npx eslint src",
     "typecheck": "npx tsc --noEmit",
+    "export:web": "npx expo export --platform web",
+    "check": "npm run typecheck && npm run lint && npm test",
     "test": "node --test tests/*.cjs"
   },
   "private": true

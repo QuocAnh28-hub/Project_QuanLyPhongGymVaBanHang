@@ -1,4 +1,5 @@
 const db = require("../common/db");
+const { buildInsert, buildUpdate } = require("../common/sql-helpers");
 
 const Nhanvien = (nhanvien) => {
   this.NhanVienID = nhanvien.NhanVienID;
@@ -14,50 +15,38 @@ const Nhanvien = (nhanvien) => {
 };
 
 Nhanvien.getById = (NhanVienID, callback) => {
-  const sqlString = "SELECT * FROM `nhanvien` WHERE `NhanVienID` = ?";
-  db.query(sqlString, [NhanVienID], (err, result) => {
-    if (err) {
-      return callback(err);
-    }
+  db.query('SELECT * FROM nhanvien WHERE "NhanVienID" = $1', [NhanVienID], (err, result) => {
+    if (err) return callback(err);
     callback(null, result);
   });
 };
 
 Nhanvien.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `nhanvien`";
-  db.query(sqlString, (err, result) => {
-    if (err) {
-      return callback(err);
-    }
+  db.query("SELECT * FROM nhanvien", (err, result) => {
+    if (err) return callback(err);
     callback(null, result);
   });
 };
 
 Nhanvien.insert = (nhanvien, callback) => {
-  const sqlString = "INSERT INTO `nhanvien` SET ?";
-  db.query(sqlString, nhanvien, (err, res) => {
-    if (err) {
-      return callback(err);
-    }
-    callback(null, { NhanVienID: res.insertId, ...nhanvien });
+  const { text, values } = buildInsert("nhanvien", nhanvien, { returning: "NhanVienID" });
+  db.query(text, values, (err, res) => {
+    if (err) return callback(err);
+    callback(null, { NhanVienID: res?.[0]?.NhanVienID ?? res?.insertId, ...nhanvien });
   });
 };
 
 Nhanvien.update = (nhanvien, NhanVienID, callback) => {
-  const sqlString = "UPDATE `nhanvien` SET ? WHERE `NhanVienID` = ?";
-  db.query(sqlString, [nhanvien, NhanVienID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
+  const { text, values } = buildUpdate("nhanvien", nhanvien, "NhanVienID", NhanVienID);
+  db.query(text, values, (err) => {
+    if (err) return callback(err);
     callback(null, { message: "Cập nhật nhanvien thành công" });
   });
 };
 
 Nhanvien.delete = (NhanVienID, callback) => {
-  db.query("DELETE FROM `nhanvien` WHERE `NhanVienID` = ?", [NhanVienID], (err, res) => {
-    if (err) {
-      return callback(err);
-    }
+  db.query('DELETE FROM nhanvien WHERE "NhanVienID" = $1', [NhanVienID], (err) => {
+    if (err) return callback(err);
     callback(null, { message: "Xóa nhanvien thành công" });
   });
 };

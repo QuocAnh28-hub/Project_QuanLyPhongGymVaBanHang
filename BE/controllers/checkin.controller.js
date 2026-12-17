@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const Checkin = require('../models/checkin.model');
 const { positiveInteger, sendDbError } = require('../common/controller-helpers');
+const { getEnvVar } = require('../common/runtime-env');
 
 const TOKEN_SECONDS = 45;
 
@@ -13,7 +14,7 @@ function apiError(res, error) {
 }
 
 function signingSecret() {
-  const secret = process.env.CHECKIN_TOKEN_SECRET;
+  const secret = getEnvVar('CHECKIN_TOKEN_SECRET');
   if (!secret) {
     const error = new Error('Backend chưa cấu hình CHECKIN_TOKEN_SECRET');
     error.status = 503;
@@ -101,7 +102,7 @@ function verify(token, allowExpired = false) {
 }
 
 function requireGateKey(req, res) {
-  const configured = process.env.CHECKIN_GATE_KEY;
+  const configured = getEnvVar('CHECKIN_GATE_KEY');
   if (configured && req.get('x-gate-key') !== configured) {
     res.status(401).json({ message: 'Gate key không hợp lệ', code: 'GATE_UNAUTHORIZED' });
     return false;

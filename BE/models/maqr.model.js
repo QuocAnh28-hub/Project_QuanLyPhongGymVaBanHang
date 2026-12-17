@@ -9,61 +9,69 @@ const Maqr = (maqr) => {
 };
 
 Maqr.getById = (MaQRID, callback) => {
-  const sqlString = "SELECT * FROM `maqr` WHERE `MaQRID` = ?";
-  db.query(sqlString, [MaQRID], (err, result) => {
-    if (err) {
-      return callback(err);
-    }
+  db.query('SELECT * FROM maqr WHERE "MaQRID" = $1', [MaQRID], (err, result) => {
+    if (err) return callback(err);
     callback(null, result);
   });
 };
 
 Maqr.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `maqr`";
-  db.query(sqlString, (err, result) => {
-    if (err) {
-      return callback(err);
-    }
+  db.query("SELECT * FROM maqr", (err, result) => {
+    if (err) return callback(err);
     callback(null, result);
   });
 };
 
 Maqr.getAdmin = (callback) => {
-  db.query(`SELECT q.MaQRID,q.MaCode,
-    DATE_FORMAT(q.NgayTao,'%Y-%m-%d %H:%i:%s') NgayTao,
-    DATE_FORMAT(q.NgayHetHan,'%Y-%m-%d %H:%i:%s') NgayHetHan,
-    CASE WHEN q.NgayHetHan < NOW() THEN 'EXPIRED' ELSE q.TrangThai END TrangThai,
-    (SELECT ci.CheckInID FROM checkin ci WHERE ci.MaQRID=q.MaQRID ORDER BY ci.CheckInID DESC LIMIT 1) CheckInID
-    FROM maqr q
-    ORDER BY q.MaQRID DESC`, callback);
+  db.query(
+    `SELECT q."MaQRID", q."MaCode",
+      TO_CHAR(q."NgayTao" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS "NgayTao",
+      TO_CHAR(q."NgayHetHan" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS "NgayHetHan",
+      CASE WHEN q."NgayHetHan" < NOW() THEN 'EXPIRED' ELSE q."TrangThai" END AS "TrangThai",
+      (SELECT ci."CheckInID" FROM checkin ci WHERE ci."MaQRID" = q."MaQRID" ORDER BY ci."CheckInID" DESC LIMIT 1) AS "CheckInID"
+     FROM maqr q
+     ORDER BY q."MaQRID" DESC`,
+    callback
+  );
 };
 
 Maqr.getMembers = (ids, callback) => {
   if (!ids.length) return callback(null, []);
-  db.query("SELECT HoiVienID,HoTen,SoDienThoai FROM hoivien WHERE HoiVienID IN (?)", [ids], callback);
+  db.query(
+    'SELECT "HoiVienID", "HoTen", "SoDienThoai" FROM hoivien WHERE "HoiVienID" = ANY($1::int[])',
+    [ids.map(Number)],
+    callback
+  );
 };
 
 Maqr.cleanupExpired = (callback) => {
   db.query(
-    "DELETE FROM maqr WHERE TrangThai IN ('EXPIRED', 'INACTIVE') OR NgayHetHan <= NOW()",
+    `DELETE FROM maqr WHERE "TrangThai" IN ('EXPIRED', 'INACTIVE') OR "NgayHetHan" <= NOW()`,
     (error, result) => {
       if (error) return callback(error);
-      callback(null, { deleted: result.affectedRows });
+      callback(null, { deleted: Number(result?.affectedRows ?? result?.rowCount ?? 0) });
     }
   );
 };
 
 Maqr.revoke = (id, callback) => {
-  db.query("UPDATE maqr SET TrangThai='INACTIVE' WHERE MaQRID=? AND TrangThai='ACTIVE' AND (NgayHetHan IS NULL OR NgayHetHan>=NOW())", [id], (error, result) => {
-    if (error) return callback(error);
-    if (result.affectedRows) return callback(null, { MaQRID: id, TrangThai: 'INACTIVE' });
-    db.query("SELECT MaQRID FROM maqr WHERE MaQRID=?", [id], (readError, rows) => {
-      if (readError) return callback(readError);
-      const failure = new Error(rows.length ? 'Chỉ QR ACTIVE còn hạn mới được thu hồi' : 'Không tìm thấy QR');
-      failure.status = rows.length ? 409 : 404;
-      callback(failure);
-    });
-  });
+  db.query(
+    `UPDATE maqr SET "TrangThai" = 'INACTIVE'
+     WHERE "MaQRID" = $1 AND "TrangThai" = 'ACTIVE' AND ("NgayHetHan" IS NULL OR "NgayHetHan" >= NOW())`,
+    [id],
+    (error, result) => {
+      if (error) return callback(error);
+      if (Number(result?.affectedRows ?? result?.rowCount ?? 0)) {
+        return callback(null, { MaQRID: id, TrangThai: "INACTIVE" });
+      }
+      db.query('SELECT "MaQRID" FROM maqr WHERE "MaQRID" = $1', [id], (readError, rows) => {
+        if (readError) return callback(readError);
+        const failure = new Error(rows.length ? "Chỉ QR ACTIVE còn hạn mới được thu hồi" : "Không tìm thấy QR");
+        failure.status = rows.length ? 409 : 404;
+        callback(failure);
+      });
+    }
+  );
 };
 
 module.exports = Maqr;

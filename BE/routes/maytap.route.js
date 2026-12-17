@@ -8,8 +8,9 @@ const idOf = req => {
   if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(new Error('Mã máy tập không hợp lệ.'), { status: 400 });
   return id;
 };
-const failure = (res, error) => res.status(error.code === 'ER_DUP_ENTRY' ? 409 : 500).json({
-  message: error.code === 'ER_DUP_ENTRY' ? 'Mã máy đã tồn tại.' : 'Không thể xử lý dữ liệu máy tập.',
+const isDuplicate = (error) => error?.code === '23505' || error?.code === 'ER_DUP_ENTRY';
+const failure = (res, error) => res.status(isDuplicate(error) ? 409 : 500).json({
+  message: isDuplicate(error) ? 'Mã máy đã tồn tại.' : 'Không thể xử lý dữ liệu máy tập.',
 });
 router.get('/active', (req, res) => equipment.list(true, (error, rows) => error ? failure(res, error) : res.json(rows)));
 router.get('/', admin, (req, res) => equipment.list(false, (error, rows) => error ? failure(res, error) : res.json(rows)));

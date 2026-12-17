@@ -126,3 +126,50 @@ test('orders.deliveryPayload distinguishes PICKUP vs DELIVERY address requiremen
   });
   assert.throws(() => deliveryPayload(emptyAddr, 'DELIVERY'), /địa chỉ giao hàng/);
 });
+
+test('images.ts accepts Cloud CDN URLs on upload and maps legacy /uploads paths to VITE_MEDIA_BASE_URL', async () => {
+  const source = fs
+    .readFileSync(path.join(__dirname, '../src/services/images.ts'), 'utf8')
+    .replace(/import\.meta\.env\.VITE_MEDIA_BASE_URL/g, '""');
+  const code = ts.transpileModule(source, {
+    fileName: 'images.ts',
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+
+  let uploadedUrl = 'https://media.qagym.vn/products/item-1.webp';
+  const context = {
+    exports: {},
+    module: { exports: {} },
+    URL,
+    FormData,
+    window: { location: { origin: 'https://qa-gym.pages.dev' } },
+    require: (id) => {
+      if (id === './api') return { API_BASE_URL: '/api' };
+      if (id === './catalog') {
+        return {
+          catalogRequest: async () => ({ path: uploadedUrl, url: uploadedUrl }),
+        };
+      }
+      throw new Error(`Unexpected import ${id}`);
+    },
+  };
+  vm.runInNewContext(code, context);
+  const { isImagePath, resolveBackendImageUrl, uploadImage } = context.exports;
+
+  assert.equal(isImagePath('https://media.qagym.vn/products/item-1.webp'), true);
+  assert.equal(isImagePath('/uploads/products/item-1.webp'), true);
+  assert.equal(
+    resolveBackendImageUrl('/uploads/pt/coach.jpg', 'https://media.qagym.vn'),
+    'https://media.qagym.vn/pt/coach.jpg',
+  );
+  assert.equal(
+    resolveBackendImageUrl('https://cdn.example.com/pt/coach.jpg', 'https://media.qagym.vn'),
+    'https://cdn.example.com/pt/coach.jpg',
+  );
+
+  const file = { type: 'image/webp', size: 1024 };
+  assert.equal(await uploadImage('sanpham/upload-image', file), 'https://media.qagym.vn/products/item-1.webp');
+
+  uploadedUrl = '/uploads/products/local.webp';
+  assert.equal(await uploadImage('sanpham/upload-image', file), '/uploads/products/local.webp');
+});

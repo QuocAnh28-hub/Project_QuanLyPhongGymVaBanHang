@@ -15,9 +15,9 @@ async function cancel(paymentStatus = 'PENDING', registrationStatus = 'PENDING',
     async beginTransaction() { calls.push('begin'); draft = { ...state }; },
     async query(sql) {
       calls.push(sql);
-      if (sql.startsWith('SELECT ThanhToanID'))
+      if (sql.startsWith('SELECT "ThanhToanID"'))
         return [paymentStatus === null ? [] : [{ ThanhToanID: 5, DangKyID: 9, TrangThai: draft.payment }]];
-      if (sql.startsWith('SELECT DangKyID'))
+      if (sql.startsWith('SELECT "DangKyID"'))
         return [registrationStatus === null ? [] : [{ DangKyID: 9, TrangThai: draft.registration }]];
       const field = sql.startsWith('UPDATE thanhtoan') ? 'payment' : 'registration';
       if (failAt === field) throw new Error('Simulated update failure');

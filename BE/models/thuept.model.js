@@ -9,23 +9,23 @@ function appError(status, code, message) {
 
 const bookingDetailSql = `
   SELECT
-    tp.ThuePTID,
-    tp.HoiVienID,
-    tp.PTID,
-    tp.LichPTID,
-    p.HoTen AS HoTenPT,
-    p.ChuyenMon,
-    p.AnhDaiDien,
-    tp.NgayDat,
-    DATE_FORMAT(l.NgayLam, '%Y-%m-%d') AS NgayLam,
-    TIME_FORMAT(l.GioBatDau, '%H:%i:%s') AS GioBatDau,
-    TIME_FORMAT(l.GioKetThuc, '%H:%i:%s') AS GioKetThuc,
-    tp.GiaThue,
-    tp.TrangThai,
-    tp.GhiChu
+    tp."ThuePTID",
+    tp."HoiVienID",
+    tp."PTID",
+    tp."LichPTID",
+    p."HoTen" AS "HoTenPT",
+    p."ChuyenMon",
+    p."AnhDaiDien",
+    tp."NgayDat",
+    TO_CHAR(l."NgayLam", 'YYYY-MM-DD') AS "NgayLam",
+    TO_CHAR(l."GioBatDau", 'HH24:MI:SS') AS "GioBatDau",
+    TO_CHAR(l."GioKetThuc", 'HH24:MI:SS') AS "GioKetThuc",
+    tp."GiaThue",
+    tp."TrangThai",
+    tp."GhiChu"
   FROM thuept tp
-  INNER JOIN pt p ON p.PTID = tp.PTID
-  INNER JOIN lichpt l ON l.LichPTID = tp.LichPTID
+  INNER JOIN pt p ON p."PTID" = tp."PTID"
+  INNER JOIN lichpt l ON l."LichPTID" = tp."LichPTID"
 `;
 
 const Thuept = (thuept) => {
@@ -40,7 +40,7 @@ const Thuept = (thuept) => {
 };
 
 Thuept.getById = (ThuePTID, callback) => {
-  const sqlString = "SELECT * FROM `thuept` WHERE `ThuePTID` = ?";
+  const sqlString = 'SELECT * FROM thuept WHERE "ThuePTID" = $1';
   db.query(sqlString, [ThuePTID], (err, result) => {
     if (err) {
       return callback(err);
@@ -50,7 +50,7 @@ Thuept.getById = (ThuePTID, callback) => {
 };
 
 Thuept.getAll = (callback) => {
-  const sqlString = "SELECT * FROM `thuept`";
+  const sqlString = "SELECT * FROM thuept";
   db.query(sqlString, (err, result) => {
     if (err) {
       return callback(err);
@@ -66,13 +66,13 @@ Thuept.book = (input, callback) => {
     try {
       await query.beginTransaction();
       const [members] = await query.query(
-        `SELECT hv.HoiVienID
+        `SELECT hv."HoiVienID"
          FROM taikhoan tk
-         INNER JOIN hoivien hv ON hv.TaiKhoanID = tk.TaiKhoanID
-         WHERE tk.TaiKhoanID = ?
-           AND tk.TrangThai = 'ACTIVE'
-           AND tk.VaiTro = 'CUSTOMER'
-           AND hv.TrangThai = 'ACTIVE'
+         INNER JOIN hoivien hv ON hv."TaiKhoanID" = tk."TaiKhoanID"
+         WHERE tk."TaiKhoanID" = $1
+           AND tk."TrangThai" = 'ACTIVE'
+           AND tk."VaiTro" = 'CUSTOMER'
+           AND hv."TrangThai" = 'ACTIVE'
          LIMIT 1 FOR UPDATE`,
         [input.TaiKhoanID],
       );
@@ -82,12 +82,15 @@ Thuept.book = (input, callback) => {
 
       const [schedules] = await query.query(
         `SELECT
-           l.LichPTID, l.PTID, l.NgayLam, l.GioBatDau, l.GioKetThuc,
-           l.TrangThai AS TrangThaiLich,
-           p.HoTen, p.GiaThue, p.TrangThai AS TrangThaiPT
+           l."LichPTID", l."PTID",
+           TO_CHAR(l."NgayLam", 'YYYY-MM-DD') AS "NgayLam",
+           TO_CHAR(l."GioBatDau", 'HH24:MI:SS') AS "GioBatDau",
+           TO_CHAR(l."GioKetThuc", 'HH24:MI:SS') AS "GioKetThuc",
+           l."TrangThai" AS "TrangThaiLich",
+           p."HoTen", p."GiaThue", p."TrangThai" AS "TrangThaiPT"
          FROM lichpt l
-         INNER JOIN pt p ON p.PTID = l.PTID
-         WHERE l.LichPTID = ?
+         INNER JOIN pt p ON p."PTID" = l."PTID"
+         WHERE l."LichPTID" = $1
          LIMIT 1 FOR UPDATE`,
         [input.LichPTID],
       );
@@ -97,9 +100,9 @@ Thuept.book = (input, callback) => {
 
       const schedule = schedules[0];
       const [duplicates] = await query.query(
-        `SELECT ThuePTID FROM thuept
-         WHERE HoiVienID = ? AND LichPTID = ?
-           AND TrangThai IN ('PENDING', 'CONFIRMED')
+        `SELECT "ThuePTID" FROM thuept
+         WHERE "HoiVienID" = $1 AND "LichPTID" = $2
+           AND "TrangThai" IN ('PENDING', 'CONFIRMED')
          LIMIT 1 FOR UPDATE`,
         [members[0].HoiVienID, input.LichPTID],
       );
@@ -110,7 +113,7 @@ Thuept.book = (input, callback) => {
         throw appError(409, "SLOT_NOT_AVAILABLE", "Lịch PT không còn trống");
       }
       const [timeCheck] = await query.query(
-        "SELECT TIMESTAMP(?, ?) > NOW() AS IsFuture",
+        `SELECT (($1::date + $2::time) AT TIME ZONE 'Asia/Ho_Chi_Minh') > NOW() AS "IsFuture"`,
         [schedule.NgayLam, schedule.GioBatDau],
       );
       if (!timeCheck[0].IsFuture) {
@@ -119,8 +122,9 @@ Thuept.book = (input, callback) => {
 
       const [insertResult] = await query.query(
         `INSERT INTO thuept
-          (HoiVienID, PTID, LichPTID, NgayDat, GiaThue, TrangThai, GhiChu)
-         VALUES (?, ?, ?, NOW(), ?, 'PENDING', ?)`,
+          ("HoiVienID", "PTID", "LichPTID", "NgayDat", "GiaThue", "TrangThai", "GhiChu")
+         VALUES ($1, $2, $3, NOW(), $4, 'PENDING', $5)
+         RETURNING "ThuePTID"`,
         [
           members[0].HoiVienID,
           schedule.PTID,
@@ -130,16 +134,17 @@ Thuept.book = (input, callback) => {
         ],
       );
       const [updateResult] = await query.query(
-        "UPDATE lichpt SET TrangThai = 'BOOKED' WHERE LichPTID = ? AND TrangThai = 'AVAILABLE'",
+        `UPDATE lichpt SET "TrangThai" = 'BOOKED' WHERE "LichPTID" = $1 AND "TrangThai" = 'AVAILABLE'`,
         [schedule.LichPTID],
       );
       if (updateResult.affectedRows !== 1) {
         throw appError(409, "SLOT_NOT_AVAILABLE", "Lịch này vừa được người khác đặt");
       }
 
+      const createdId = insertResult.insertId || insertResult[0]?.ThuePTID;
       const [created] = await query.query(
-        `${bookingDetailSql} WHERE tp.ThuePTID = ?`,
-        [insertResult.insertId],
+        `${bookingDetailSql} WHERE tp."ThuePTID" = $1`,
+        [createdId],
       );
       await query.commit();
       callback(null, created[0]);
@@ -155,9 +160,9 @@ Thuept.book = (input, callback) => {
 Thuept.getByAccount = (TaiKhoanID, callback) => {
   db.query(
     `${bookingDetailSql}
-     INNER JOIN hoivien hv ON hv.HoiVienID = tp.HoiVienID
-     WHERE hv.TaiKhoanID = ?
-     ORDER BY l.NgayLam DESC, l.GioBatDau DESC`,
+     INNER JOIN hoivien hv ON hv."HoiVienID" = tp."HoiVienID"
+     WHERE hv."TaiKhoanID" = $1
+     ORDER BY l."NgayLam" DESC, l."GioBatDau" DESC`,
     [TaiKhoanID],
     callback,
   );
@@ -165,7 +170,7 @@ Thuept.getByAccount = (TaiKhoanID, callback) => {
 
 Thuept.getDetail = (ThuePTID, callback) => {
   db.query(
-    `${bookingDetailSql} WHERE tp.ThuePTID = ? LIMIT 1`,
+    `${bookingDetailSql} WHERE tp."ThuePTID" = $1 LIMIT 1`,
     [ThuePTID],
     (err, result) => callback(err, result?.[0] ?? null),
   );
@@ -180,15 +185,15 @@ Thuept.confirmBooking = (ThuePTID, callback) => {
       const [bookings] = await query.query(
         `SELECT
            tp.*,
-           l.NgayLam,
-           l.GioBatDau,
-           l.GioKetThuc,
-           l.TrangThai AS TrangThaiLich,
-           p.HoTen
+           TO_CHAR(l."NgayLam", 'YYYY-MM-DD') AS "NgayLam",
+           TO_CHAR(l."GioBatDau", 'HH24:MI:SS') AS "GioBatDau",
+           TO_CHAR(l."GioKetThuc", 'HH24:MI:SS') AS "GioKetThuc",
+           l."TrangThai" AS "TrangThaiLich",
+           p."HoTen"
          FROM thuept tp
-         INNER JOIN lichpt l ON l.LichPTID = tp.LichPTID
-         INNER JOIN pt p ON p.PTID = tp.PTID
-         WHERE tp.ThuePTID = ?
+         INNER JOIN lichpt l ON l."LichPTID" = tp."LichPTID"
+         INNER JOIN pt p ON p."PTID" = tp."PTID"
+         WHERE tp."ThuePTID" = $1
          LIMIT 1 FOR UPDATE`,
         [ThuePTID],
       );
@@ -199,7 +204,7 @@ Thuept.confirmBooking = (ThuePTID, callback) => {
       const booking = bookings[0];
       if (booking.TrangThai === "CONFIRMED") {
         const [current] = await query.query(
-          `${bookingDetailSql} WHERE tp.ThuePTID = ?`,
+          `${bookingDetailSql} WHERE tp."ThuePTID" = $1`,
           [ThuePTID],
         );
         await query.commit();
@@ -213,7 +218,7 @@ Thuept.confirmBooking = (ThuePTID, callback) => {
       }
 
       const [updateResult] = await query.query(
-        "UPDATE thuept SET TrangThai = 'CONFIRMED' WHERE ThuePTID = ? AND TrangThai = 'PENDING'",
+        `UPDATE thuept SET "TrangThai" = 'CONFIRMED' WHERE "ThuePTID" = $1 AND "TrangThai" = 'PENDING'`,
         [ThuePTID],
       );
       if (updateResult.affectedRows !== 1) {
@@ -221,7 +226,7 @@ Thuept.confirmBooking = (ThuePTID, callback) => {
       }
 
       const [updated] = await query.query(
-        `${bookingDetailSql} WHERE tp.ThuePTID = ?`,
+        `${bookingDetailSql} WHERE tp."ThuePTID" = $1`,
         [ThuePTID],
       );
       await query.commit();
@@ -242,10 +247,13 @@ Thuept.completeBooking = (ThuePTID, callback) => {
     try {
       await query.beginTransaction();
       const [bookings] = await query.query(
-        `SELECT tp.TrangThai, l.NgayLam, l.GioKetThuc
+        `SELECT
+           tp."TrangThai",
+           TO_CHAR(l."NgayLam", 'YYYY-MM-DD') AS "NgayLam",
+           TO_CHAR(l."GioKetThuc", 'HH24:MI:SS') AS "GioKetThuc"
          FROM thuept tp
-         INNER JOIN lichpt l ON l.LichPTID = tp.LichPTID
-         WHERE tp.ThuePTID = ? LIMIT 1 FOR UPDATE`,
+         INNER JOIN lichpt l ON l."LichPTID" = tp."LichPTID"
+         WHERE tp."ThuePTID" = $1 LIMIT 1 FOR UPDATE`,
         [ThuePTID],
       );
       if (!bookings.length) {
@@ -255,17 +263,17 @@ Thuept.completeBooking = (ThuePTID, callback) => {
         throw appError(409, "INVALID_BOOKING_STATUS", "Chi co the hoan thanh lich da xac nhan");
       }
       const [timeCheck] = await query.query(
-        "SELECT TIMESTAMP(?, ?) <= NOW() AS HasEnded",
+        `SELECT (($1::date + $2::time) AT TIME ZONE 'Asia/Ho_Chi_Minh') <= NOW() AS "HasEnded"`,
         [bookings[0].NgayLam, bookings[0].GioKetThuc],
       );
       if (!timeCheck[0].HasEnded) {
         throw appError(409, "BOOKING_NOT_ENDED", "Lich PT chua ket thuc");
       }
       await query.query(
-        "UPDATE thuept SET TrangThai = 'COMPLETED' WHERE ThuePTID = ? AND TrangThai = 'CONFIRMED'",
+        `UPDATE thuept SET "TrangThai" = 'COMPLETED' WHERE "ThuePTID" = $1 AND "TrangThai" = 'CONFIRMED'`,
         [ThuePTID],
       );
-      const [updated] = await query.query(`${bookingDetailSql} WHERE tp.ThuePTID = ?`, [ThuePTID]);
+      const [updated] = await query.query(`${bookingDetailSql} WHERE tp."ThuePTID" = $1`, [ThuePTID]);
       await query.commit();
       callback(null, updated[0]);
     } catch (error) {
@@ -284,11 +292,16 @@ Thuept.cancel = (input, callback) => {
     try {
       await query.beginTransaction();
       const [bookings] = await query.query(
-        `SELECT tp.ThuePTID, tp.LichPTID, tp.TrangThai, l.NgayLam, l.GioBatDau
+        `SELECT
+           tp."ThuePTID",
+           tp."LichPTID",
+           tp."TrangThai",
+           TO_CHAR(l."NgayLam", 'YYYY-MM-DD') AS "NgayLam",
+           TO_CHAR(l."GioBatDau", 'HH24:MI:SS') AS "GioBatDau"
          FROM thuept tp
-         INNER JOIN hoivien hv ON hv.HoiVienID = tp.HoiVienID
-         INNER JOIN lichpt l ON l.LichPTID = tp.LichPTID
-         WHERE tp.ThuePTID = ? AND hv.TaiKhoanID = ?
+         INNER JOIN hoivien hv ON hv."HoiVienID" = tp."HoiVienID"
+         INNER JOIN lichpt l ON l."LichPTID" = tp."LichPTID"
+         WHERE tp."ThuePTID" = $1 AND hv."TaiKhoanID" = $2
          LIMIT 1 FOR UPDATE`,
         [input.ThuePTID, input.TaiKhoanID],
       );
@@ -296,26 +309,26 @@ Thuept.cancel = (input, callback) => {
         throw appError(404, "BOOKING_NOT_FOUND", "Không tìm thấy lịch thuê PT");
       }
       const booking = bookings[0];
-      if (!['PENDING', 'CONFIRMED'].includes(booking.TrangThai)) {
+      if (!["PENDING", "CONFIRMED"].includes(booking.TrangThai)) {
         throw appError(409, "BOOKING_NOT_CANCELLABLE", "Lịch này không thể hủy");
       }
       const [timeCheck] = await query.query(
-        "SELECT TIMESTAMP(?, ?) > NOW() AS IsFuture",
+        `SELECT (($1::date + $2::time) AT TIME ZONE 'Asia/Ho_Chi_Minh') > NOW() AS "IsFuture"`,
         [booking.NgayLam, booking.GioBatDau],
       );
       if (!timeCheck[0].IsFuture) {
         throw appError(409, "BOOKING_NOT_CANCELLABLE", "Lịch PT đã diễn ra");
       }
       await query.query(
-        "UPDATE thuept SET TrangThai = 'CANCELLED' WHERE ThuePTID = ?",
+        `UPDATE thuept SET "TrangThai" = 'CANCELLED' WHERE "ThuePTID" = $1`,
         [booking.ThuePTID],
       );
       await query.query(
-        "UPDATE lichpt SET TrangThai = 'AVAILABLE' WHERE LichPTID = ? AND TrangThai = 'BOOKED'",
+        `UPDATE lichpt SET "TrangThai" = 'AVAILABLE' WHERE "LichPTID" = $1 AND "TrangThai" = 'BOOKED'`,
         [booking.LichPTID],
       );
       const [updated] = await query.query(
-        `${bookingDetailSql} WHERE tp.ThuePTID = ?`,
+        `${bookingDetailSql} WHERE tp."ThuePTID" = $1`,
         [booking.ThuePTID],
       );
       await query.commit();

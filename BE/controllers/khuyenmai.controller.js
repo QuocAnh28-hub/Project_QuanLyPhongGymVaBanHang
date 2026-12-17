@@ -12,7 +12,8 @@ const valid = data => {
     && ['ACTIVE','INACTIVE','EXPIRED'].includes(data.TrangThai);
 };
 const normalized=data=>({...data,MaKhuyenMai:data.MaKhuyenMai.trim().toUpperCase(),TenKhuyenMai:data.TenKhuyenMai.trim(),PhanTramGiam:Number(data.PhanTramGiam ?? 0),SoTienGiam:Number(data.SoTienGiam ?? 0)});
-const error = (res,e,message) => res.status(e?.code==='ER_DUP_ENTRY'?409:500).json({message:e?.code==='ER_DUP_ENTRY'?'Mã khuyến mãi đã tồn tại':message});
+const isDuplicate = (e) => e?.code === '23505' || e?.code === 'ER_DUP_ENTRY';
+const error = (res,e,message) => res.status(isDuplicate(e)?409:500).json({message:isDuplicate(e)?'Mã khuyến mãi đã tồn tại':message});
 exports.getAll=(req,res)=>Promotion.getAll((e,rows)=>e?error(res,e,'Không thể tải khuyến mãi'):res.json(rows));
 exports.getStats=(req,res)=>Promotion.getStats((e,row)=>e?error(res,e,'Không thể tải thống kê'):res.json(row));
 exports.getHistory=(req,res)=>Promotion.getHistory((e,rows)=>e?error(res,e,'Không thể tải lịch sử'):res.json(rows));

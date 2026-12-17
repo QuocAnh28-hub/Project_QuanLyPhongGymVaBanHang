@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const FaceCheckin = require('../models/face-checkin.model');
 const { fetchSafeImage } = require('../common/image-url');
+const { resolveLegacyUploadUrl } = require('../common/cloud-storage');
 
 const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
 
@@ -53,10 +54,18 @@ const FaceCheckinController = {
       if (source.startsWith('/uploads/')) {
         const relative = source.replace(/^\/uploads\//, '');
         const resolved = path.resolve(UPLOADS_ROOT, relative);
-        if (!resolved.startsWith(`${UPLOADS_ROOT}${path.sep}`) || !fs.existsSync(resolved)) {
-          return res.status(404).json({ message: 'Không tìm thấy file ảnh đại diện.' });
+        if (resolved.startsWith(`${UPLOADS_ROOT}${path.sep}`) && fs.existsSync(resolved)) {
+          return res.sendFile(resolved);
         }
-        return res.sendFile(resolved);
+        const cloudUrl = resolveLegacyUploadUrl(source);
+        if (cloudUrl) {
+          const { buffer, contentType } = await fetchSafeImage(cloudUrl);
+          res.set('Content-Type', contentType);
+          res.set('X-Content-Type-Options', 'nosniff');
+          res.set('Cache-Control', 'no-store');
+          return res.send(buffer);
+        }
+        return res.status(404).json({ message: 'Không tìm thấy file ảnh đại diện.' });
       }
       if (/^https?:\/\//i.test(source)) {
         const { buffer, contentType } = await fetchSafeImage(source);

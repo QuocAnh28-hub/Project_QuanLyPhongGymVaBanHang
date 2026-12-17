@@ -10,13 +10,13 @@ let exitsToday = 0;
 let checkinUpdated = false;
 
 function handleQuery(sql) {
-  if (sql.includes('SELECT TaiKhoanID, Email, VaiTro')) {
+  if (sql.includes('SELECT "TaiKhoanID", "Email", "VaiTro"')) {
     return [[{ TaiKhoanID: 5, Email: 'staff@gym.test', VaiTro: role, TrangThai: 'ACTIVE' }]];
   }
   if (sql.startsWith('CREATE TABLE')) {
     return [{ affectedRows: 1 }];
   }
-  if (sql.includes('COUNT(*) AS total')) {
+  if (sql.includes('AS total')) {
     return [[{
       total: activeToday.length,
       activeToday: activeToday.length,

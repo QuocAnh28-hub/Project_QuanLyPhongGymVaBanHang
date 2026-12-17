@@ -1,3 +1,4 @@
+const { getEnvVar } = require('./runtime-env');
 // NAPAS VietQR account transfer payload. Render locally; no bank success is inferred.
 const field = (tag, value) => {
   if (!/^[\x20-\x7e]*$/.test(value) || value.length > 99) throw new Error('Invalid VietQR field');
@@ -12,9 +13,9 @@ function crc16(value) {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 function buildTransferInfo({ amountValue, content }) {
-  const bankBin = process.env.SHOP_BANK_BIN || '';
-  const accountNo = process.env.SHOP_BANK_ACCOUNT || '';
-  const accountName = process.env.SHOP_BANK_NAME || '';
+  const bankBin = getEnvVar('SHOP_BANK_BIN', '') || '';
+  const accountNo = getEnvVar('SHOP_BANK_ACCOUNT', '') || '';
+  const accountName = getEnvVar('SHOP_BANK_NAME', '') || '';
   const amount = String(amountValue).replace(/\.00$/, '');
   if (!/^\d{6}$/.test(bankBin) || !/^\d{4,30}$/.test(accountNo) || !/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) return null;
   const bank = field('00', bankBin) + field('01', accountNo);

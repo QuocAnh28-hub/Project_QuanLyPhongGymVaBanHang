@@ -21,7 +21,7 @@ async function run(body, mode) {
       calls.push({ sql, data });
       if (sql.startsWith('SELECT')) return [mode === 'phone' ? [{ HoiVienID: 1 }] : []];
       if (sql.includes('taikhoan')) {
-        if (mode === 'email') throw Object.assign(new Error(), { code: 'ER_DUP_ENTRY' });
+        if (mode === 'email') throw Object.assign(new Error(), { code: '23505' });
         return [{ insertId: 12 }];
       }
       if (mode === 'failure') throw new Error('insert failed');
@@ -40,18 +40,26 @@ test('reject invalid input before writing', async () => {
     assert.deepEqual(calls, []);
   }
 });
+function parseInsertRow(call) {
+  if (call.data && !Array.isArray(call.data)) return call.data;
+  const colMatch = call.sql.match(/\(([^)]+)\)\s+VALUES/i);
+  const cols = colMatch ? colMatch[1].split(',').map(c => c.trim().replace(/"/g, '')) : [];
+  return Object.fromEntries(cols.map((col, idx) => [col, call.data[idx]]));
+}
 test('create normalized customer and linked member, without returning password', async () => {
   const { res, calls } = await run({ ...valid, VaiTro: 'ADMIN' });
   assert.equal(res.statusCode, 201);
   const inserts = calls.filter(call => call.sql?.startsWith('INSERT'));
-  assert.equal(inserts[0].data.VaiTro, 'CUSTOMER');
-  assert.equal(inserts[0].data.Email, 'test@example.com');
-  assert.equal(isHash(inserts[0].data.MatKhau), true);
-  assert.equal(await verifyPassword(valid.password, inserts[0].data.MatKhau), true);
-  assert.equal(await bcrypt.compare(valid.password, inserts[0].data.MatKhau), true);
-  assert.equal(inserts[1].data.TaiKhoanID, 12);
-  assert.equal(inserts[1].data.SoDienThoai, '0912345678');
-  assert.equal(inserts[1].data.HoTen, 'Test Member');
+  const accountRow = parseInsertRow(inserts[0]);
+  const memberRow = parseInsertRow(inserts[1]);
+  assert.equal(accountRow.VaiTro, 'CUSTOMER');
+  assert.equal(accountRow.Email, 'test@example.com');
+  assert.equal(isHash(accountRow.MatKhau), true);
+  assert.equal(await verifyPassword(valid.password, accountRow.MatKhau), true);
+  assert.equal(await bcrypt.compare(valid.password, accountRow.MatKhau), true);
+  assert.equal(memberRow.TaiKhoanID, 12);
+  assert.equal(memberRow.SoDienThoai, '0912345678');
+  assert.equal(memberRow.HoTen, 'Test Member');
   assert.ok(!JSON.stringify(res.body).includes(valid.password));
   assert.deepEqual(calls.slice(-2), ['commit', 'release']);
 });

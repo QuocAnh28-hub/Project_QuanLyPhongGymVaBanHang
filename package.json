@@ -2,9 +2,16 @@
   "name": "qa-gym-workspace",
   "private": true,
   "scripts": {
+    "check:be": "npm --prefix BE run check",
+    "check:website": "npm --prefix Website run lint && npm --prefix Website run build",
+    "check:mobile": "npm --prefix Mobile run typecheck && npm --prefix Mobile run lint",
+    "check": "npm run check:be && npm run check:website && npm run check:mobile",
+    "worker:check": "npm --prefix BE run worker:check",
+    "smoke:live": "node BE/scripts/smoke-live.mjs",
     "test:be": "npm --prefix BE test",
     "test:website": "npm --prefix Website test",
     "test:mobile": "npm --prefix Mobile test",
-    "test": "npm run test:be && npm run test:website && npm run test:mobile"
+    "test": "npm run test:be && npm run test:website && npm run test:mobile",
+    "verify:all": "npm run check && npm test && npm run worker:check"
   }
 }
