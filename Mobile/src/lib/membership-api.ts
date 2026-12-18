@@ -82,12 +82,12 @@ export type OwnedMemberships = {
 };
 
 export class RegistrationApiError extends Error {
-  constructor(
-    message: string,
-    readonly code?: string,
-    readonly registrationId?: number
-  ) {
+  readonly code?: string;
+  readonly registrationId?: number;
+  constructor(message: string, code?: string, registrationId?: number) {
     super(message);
+    this.code = code;
+    this.registrationId = registrationId;
   }
 }
 

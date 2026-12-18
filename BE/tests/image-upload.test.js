@@ -12,6 +12,7 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   },
 } };
 process.env.AUTH_TOKEN_SECRET = 'image-upload-local-test-secret';
+process.env.MEDIA_STORAGE_DRIVER = 'local';
 const { signToken } = require('../middleware/auth');
 const app = require('../app');
 

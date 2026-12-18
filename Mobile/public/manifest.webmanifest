@@ -1,0 +1,54 @@
+{
+  "name": "QA-Gym Hội Viên",
+  "short_name": "QA-Gym",
+  "description": "Ứng dụng hội viên QA-Gym: mã QR check-in, gói tập, đặt lịch HLV cá nhân và cửa hàng dinh dưỡng.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111316",
+  "theme_color": "#111316",
+  "categories": ["fitness", "health", "sports", "shopping"],
+  "icons": [
+    {
+      "src": "/icons/qa-gym-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/qa-gym-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/qa-gym-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mã QR Check-in",
+      "short_name": "Check-in QR",
+      "url": "/check-in-pass",
+      "icons": [{ "src": "/icons/qa-gym-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Gói tập hội viên",
+      "short_name": "Gói tập",
+      "url": "/packages",
+      "icons": [{ "src": "/icons/qa-gym-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Lịch thuê PT",
+      "short_name": "Lịch PT",
+      "url": "/pt-schedule",
+      "icons": [{ "src": "/icons/qa-gym-icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

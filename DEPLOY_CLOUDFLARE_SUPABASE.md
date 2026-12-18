@@ -12,7 +12,7 @@ Tài liệu tổng hợp quy trình đưa toàn bộ hệ thống **QA-Gym** (`B
 | **Media Storage / CDN** | Cloudflare R2 (`MEDIA_BUCKET`) hoặc Supabase Storage (`qa-gym-media`) | [supabase/migrations/202612170003_storage_bucket.sql](./supabase/migrations/202612170003_storage_bucket.sql), [BE/common/cloud-storage.js](./BE/common/cloud-storage.js) |
 | **Backend API** | Cloudflare Workers (`qa-gym-api`, Hono + Hyperdrive + KV + R2 + Cron) | [BE/src/worker.mjs](./BE/src/worker.mjs), [BE/wrangler.toml](./BE/wrangler.toml), [BE/.dev.vars.example](./BE/.dev.vars.example) |
 | **Admin Website** | Cloudflare Pages (`qa-gym-web`, Vite + React) | [Website/wrangler.toml](./Website/wrangler.toml), [Website/public/_redirects](./Website/public/_redirects), [Website/public/_headers](./Website/public/_headers), [Website/.env.example](./Website/.env.example) |
-| **Mobile App** | Expo / EAS Build | [Mobile/app.json](./Mobile/app.json), [Mobile/eas.json](./Mobile/eas.json), [Mobile/.env.example](./Mobile/.env.example) |
+| **Mobile PWA** | Cloudflare Pages (`qa-gym-mobile`, Vite + React PWA) | [Mobile/wrangler.toml](./Mobile/wrangler.toml), [Mobile/public/manifest.webmanifest](./Mobile/public/manifest.webmanifest), [Mobile/public/sw.js](./Mobile/public/sw.js), [Mobile/.env.example](./Mobile/.env.example) |
 | **CI/CD & Smoke Test** | GitHub Actions + `smoke-live.mjs` | [.github/workflows/ci.yml](./.github/workflows/ci.yml), [BE/scripts/smoke-live.mjs](./BE/scripts/smoke-live.mjs) |
 
 ---
@@ -55,7 +55,7 @@ Tài liệu tổng hợp quy trình đưa toàn bộ hệ thống **QA-Gym** (`B
 2. **Cập nhật [BE/wrangler.toml](./BE/wrangler.toml):**
    - Bỏ `#` và điền ID thật cho `[[hyperdrive]]` (`HYPERDRIVE`), `[[r2_buckets]]` (`MEDIA_BUCKET`), `[[kv_namespaces]]` (`AUTH_KV`, `RATE_LIMIT_KV`).
    - Cập nhật `[vars]`:
-     - `CORS_ORIGINS = "https://qa-gym.pages.dev"` *(hoặc domain custom của Website Admin, ngăn cách bằng dấu phẩy)*
+     - `CORS_ORIGINS = "https://qa-gym-web.pages.dev,https://qa-gym-mobile.pages.dev"` *(hoặc domain custom của Website Admin và Mobile PWA, ngăn cách bằng dấu phẩy)*
      - `R2_PUBLIC_URL` & `MEDIA_PUBLIC_BASE_URL` *(nếu bật custom domain R2, ví dụ `https://media.qagym.vn`; nếu không, ảnh vẫn được phục vụ qua Worker tại `https://<worker-url>/uploads/...`)*
 
 3. **Nạp Secrets cho Worker (`wrangler secret put`):**
@@ -90,15 +90,15 @@ Tài liệu tổng hợp quy trình đưa toàn bộ hệ thống **QA-Gym** (`B
 
 ---
 
-## 5. Bước 4 — Cấu hình Mobile App (`Expo` / `EAS`)
+## 5. Bước 4 — Triển khai Mobile PWA lên Cloudflare Pages (`qa-gym-mobile`)
 
-1. Tạo `Mobile/.env.local` từ [Mobile/.env.example](./Mobile/.env.example) (hoặc đặt trong **EAS Environments** cho profile `preview` / `production` của [Mobile/eas.json](./Mobile/eas.json)):
-   - `EXPO_PUBLIC_API_URL=https://api.qagym.vn`
-   - `EXPO_PUBLIC_MEDIA_BASE_URL=https://media.qagym.vn`
-2. Chạy kiểm tra và build:
+1. Tạo `Mobile/.env.local` từ [Mobile/.env.example](./Mobile/.env.example) (hoặc đặt trong **Cloudflare Pages** / **GitHub Actions Variables**):
+   - `VITE_API_URL=https://qa-gym-api.quocanhs-gym.workers.dev`
+   - `VITE_MEDIA_BASE_URL=https://<project-ref>.supabase.co/storage/v1/object/public/qa-gym-media`
+2. Chạy kiểm tra và deploy:
    ```bash
    npm --prefix Mobile run check
-   npx eas build -p android --profile preview
+   npm --prefix Mobile run pages:deploy
    ```
 
 ---
@@ -111,6 +111,6 @@ Tài liệu tổng hợp quy trình đưa toàn bộ hệ thống **QA-Gym** (`B
   ```
 - **Chạy Smoke Test End-to-End sau khi deploy thật:**
   ```bash
-  npm run smoke:live -- --api https://api.qagym.vn --web https://qa-gym.pages.dev --origin https://qa-gym.pages.dev
+  npm run smoke:live -- --api https://qa-gym-api.quocanhs-gym.workers.dev --web https://qa-gym-web.pages.dev --mobile https://qa-gym-mobile.pages.dev --origin https://qa-gym-web.pages.dev
   ```
   Script sẽ kiểm tra `/`, `/health` (kết nối Supabase qua Hyperdrive), CORS preflight giữa Pages và Worker, endpoint công khai `/maytap/active`, cơ chế chặn truy cập chưa xác thực (`/auth/me`, `/goitap/active` -> `401`), SPA fallback trên Cloudflare Pages và tải static weights `/face-models/...` (truyền thêm `--token <JWT>` để kiểm tra các API cần đăng nhập `/goitap/active`, `/sanpham`, `/pt/active`).

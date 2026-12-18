@@ -1,5 +1,4 @@
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { readRuntimeEnv } from './env';
 import { readLocal, writeLocal } from './local-store';
 
 export type ApiAccount = {
@@ -7,6 +6,7 @@ export type ApiAccount = {
   Email: string;
   VaiTro: string;
 };
+
 export const API_TOKEN = 'qa-gym-api-token-v1';
 export const API_TOKEN_EXPIRES_AT = 'qa-gym-api-token-exp-v1';
 
@@ -46,34 +46,26 @@ export function isTokenExpired(
 export function resolveBaseUrl(options?: {
   envUrl?: string;
   isDev?: boolean;
-  os?: string;
-  hostUri?: string;
+  origin?: string;
 }): string {
-  const envUrl = (
-    options?.envUrl ??
-    process.env.EXPO_PUBLIC_API_URL ??
-    ''
-  ).trim();
+  const runtime = readRuntimeEnv();
+  const envUrl = (options?.envUrl ?? runtime.apiUrl ?? '').trim();
   if (envUrl) return envUrl.replace(/\/+$/, '');
 
-  const isDev =
-    options?.isDev ?? (typeof __DEV__ === 'undefined' ? true : __DEV__);
-  const os = options?.os ?? Platform.OS;
-  const expoHost = (
-    options?.hostUri ?? Constants.expoConfig?.hostUri
-  )?.split(':')[0];
-
-  if (!isDev && os !== 'web') {
-    console.warn(
-      '[QA-Gym] EXPO_PUBLIC_API_URL is missing in non-dev build; falling back to local host.'
-    );
+  const isDev = options?.isDev ?? runtime.isDev;
+  if (isDev) {
+    return '/api';
   }
 
-  return (
-    os === 'web'
-      ? 'http://localhost:3000'
-      : `http://${expoHost || (os === 'android' ? '10.0.2.2' : 'localhost')}:3000`
-  ).replace(/\/+$/, '');
+  console.warn(
+    '[QA-Gym] VITE_API_URL is missing in production build; falling back to same-origin /api.'
+  );
+  const origin =
+    options?.origin ??
+    (typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : '');
+  return origin ? `${origin.replace(/\/+$/, '')}/api` : '/api';
 }
 
 export const baseUrl = resolveBaseUrl();
@@ -152,7 +144,8 @@ export async function restoreAccount() {
   return (await response.json() as { account: ApiAccount }).account;
 }
 
-export const logoutAccount = () => authenticatedFetch(`${baseUrl}/auth/logout`, { method: 'POST' });
+export const logoutAccount = () =>
+  authenticatedFetch(`${baseUrl}/auth/logout`, { method: 'POST' });
 
 export async function registerAccount(account: {
   name: string;

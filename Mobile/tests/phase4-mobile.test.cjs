@@ -7,26 +7,35 @@ const ts = require('typescript');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function loadAccountApi({ fetchImpl, initialStore = {}, envUrl = '', isDev = true, os = 'android', hostUri = '192.168.1.9:8081' }) {
+function loadAccountApi({
+  fetchImpl,
+  initialStore = {},
+  envUrl = '',
+  isDev = true,
+} = {}) {
   const store = { ...initialStore };
   const warnings = [];
-  const source = fs.readFileSync(path.join(__dirname, '../src/lib/account-api.ts'), 'utf8');
+  const source = fs.readFileSync(
+    path.join(__dirname, '../src/lib/account-api.ts'),
+    'utf8'
+  );
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
 
   const context = {
     exports: {},
-    __DEV__: isDev,
-    process: { env: { EXPO_PUBLIC_API_URL: envUrl } },
     AbortController,
     setTimeout,
     clearTimeout,
     console: { ...console, warn: (msg) => warnings.push(msg) },
     fetch: fetchImpl,
     require(id) {
-      if (id === 'expo-constants') return { default: { expoConfig: { hostUri } } };
-      if (id === 'react-native') return { Platform: { OS: os } };
+      if (id === './env') {
+        return {
+          readRuntimeEnv: () => ({ apiUrl: envUrl, mediaBaseUrl: '', isDev }),
+        };
+      }
       if (id === './local-store') {
         return {
           readLocal: async (key) => (key in store ? store[key] : null),
@@ -90,8 +99,7 @@ test('loginAccount preserves backend error messages and wraps network failures',
 
   const offline = loadAccountApi({
     fetchImpl: async () => {
-      const err = new TypeError('Network request failed');
-      throw err;
+      throw new TypeError('Network request failed');
     },
   });
   await assert.rejects(
@@ -102,21 +110,26 @@ test('loginAccount preserves backend error messages and wraps network failures',
   );
 });
 
-test('token expiration helpers and baseUrl resolver handle production/dev inputs', () => {
+test('token expiration helpers and Vite PWA baseUrl resolver handle production/dev inputs', () => {
   const { api, warnings } = loadAccountApi({
     fetchImpl: async () => ({ ok: true }),
     envUrl: 'https://api.qagym.vn///',
     isDev: false,
-    os: 'android',
   });
   assert.equal(api.baseUrl, 'https://api.qagym.vn');
   assert.equal(warnings.length, 0);
+
+  const devDefault = loadAccountApi({
+    fetchImpl: async () => ({ ok: true }),
+    envUrl: '',
+    isDev: true,
+  });
+  assert.equal(devDefault.api.baseUrl, '/api');
 
   const missingProd = loadAccountApi({
     fetchImpl: async () => ({ ok: true }),
     envUrl: '',
     isDev: false,
-    os: 'ios',
   });
   assert.equal(missingProd.warnings.length, 1);
 
@@ -129,7 +142,14 @@ test('resolveMediaUrl supports upload paths with spaces, dots, and gifs cleanly'
     fs.readFileSync(path.join(__dirname, '../src/lib/media-url.ts'), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS } }
   ).outputText;
-  const context = { exports: {}, require: () => ({ baseUrl: 'http://api.test:3000' }) };
+  const context = {
+    exports: {},
+    require: (id) => {
+      if (id === './account-api') return { baseUrl: 'http://api.test:3000' };
+      if (id === './env') return { readRuntimeEnv: () => ({ apiUrl: '', mediaBaseUrl: '', isDev: false }) };
+      throw new Error(id);
+    },
+  };
   vm.runInNewContext(compiled, context);
   const { resolveMediaUrl } = context.exports;
 
@@ -141,9 +161,9 @@ test('resolveMediaUrl supports upload paths with spaces, dots, and gifs cleanly'
   assert.equal(resolveMediaUrl('/public/hack.png'), null);
 });
 
-test('checkout clears corrupt JSON draft and still loads checkout preview cleanly', async () => {
+test('CheckoutPage clears corrupt JSON draft and still loads checkout preview cleanly', async () => {
   let saved = '{bad-json';
-  let focus;
+  const effects = [];
   let stateIndex = 0;
   let refIndex = 0;
   const states = [];
@@ -151,26 +171,37 @@ test('checkout clears corrupt JSON draft and still loads checkout preview cleanl
   const hooks = {
     useState(initial) {
       const i = stateIndex++;
-      if (!(i in states)) states[i] = initial;
+      if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial;
       return [states[i], (v) => { states[i] = typeof v === 'function' ? v(states[i]) : v; }];
     },
     useRef(initial) {
       const i = refIndex++;
-      return refs[i] ||= { current: initial };
+      return (refs[i] ||= { current: initial });
     },
     useCallback: (fn) => fn,
+    useEffect: (fn) => { effects.push(fn); },
   };
   const modules = {
     react: hooks,
-    'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
-    'expo-image': { Image: 'Image' },
-    'expo-router': { router: { replace: () => {}, push: () => {} }, useFocusEffect: (fn) => { focus = fn; } },
-    'react-native': { ActivityIndicator: 'ActivityIndicator', Text: 'Text', View: 'View' },
-    '@/components/backend-image': { __esModule: true, default: 'BackendImage' },
-    '@/components/shop-checkout-ui': { ShopButton: 'ShopButton', ShopField: 'ShopField', ShopPage: 'ShopPage', ShopRow: 'ShopRow', checkoutStyles: {} },
-    '@/constants/shop-image': { DEFAULT_PRODUCT_IMAGE: 1 },
+    'react/jsx-runtime': {
+      jsx: (type, props) => ({ type, props }),
+      jsxs: (type, props) => ({ type, props }),
+    },
+    'react-router-dom': { useNavigate: () => () => {} },
+    '@/components/BackendImage': { __esModule: true, default: 'BackendImage' },
+    '@/components/ShopCheckoutUi': {
+      ShopButton: 'ShopButton',
+      ShopField: 'ShopField',
+      ShopPage: 'ShopPage',
+      ShopRow: 'ShopRow',
+    },
+    '@/constants/shop-image': { DEFAULT_PRODUCT_IMAGE: 'shaker.jpg' },
     '@/context/AuthContext': { useAuth: () => ({ user: { accountId: 7 } }) },
-    '@/lib/local-store': { readLocal: async () => saved, writeLocal: async (_k, v) => { saved = v; } },
+    '@/hooks/use-page-title': { usePageTitle: () => {} },
+    '@/lib/local-store': {
+      readLocal: async () => saved,
+      writeLocal: async (_k, v) => { saved = v; },
+    },
     '@/lib/shop-api': { formatPrice: String, ShopApiError: class extends Error {} },
     '@/lib/checkout-api': {
       checkoutStorageKey: () => 'draft',
@@ -186,21 +217,29 @@ test('checkout clears corrupt JSON draft and still loads checkout preview cleanl
       createShopOrder: async () => ({ DonHangID: 99 }),
     },
   };
-  const context = { exports: {}, require: (id) => { assert(modules[id], id); return modules[id]; } };
+  const context = {
+    exports: {},
+    require: (id) => {
+      assert(modules[id], `Missing mock: ${id}`);
+      return modules[id];
+    },
+  };
   vm.runInNewContext(
-    ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/app/checkout.tsx'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-    }).outputText,
+    ts.transpileModule(
+      fs.readFileSync(path.join(__dirname, '../src/pages/CheckoutPage.tsx'), 'utf8'),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }
+    ).outputText,
     context
   );
 
   const render = () => {
     stateIndex = 0;
     refIndex = 0;
+    effects.length = 0;
     return context.exports.default();
   };
   render();
-  focus();
+  effects.forEach((fn) => fn());
   await tick();
   render();
   assert.equal(saved, null);

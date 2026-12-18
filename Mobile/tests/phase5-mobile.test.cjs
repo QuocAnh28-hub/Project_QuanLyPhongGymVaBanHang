@@ -35,30 +35,35 @@ function renderPackagePayment(detailResponse) {
       jsx: (type, props) => ({ type, props }),
       jsxs: (type, props) => ({ type, props }),
     },
-    '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
-    'expo-clipboard': { setStringAsync: async () => {} },
-    'expo-router': {
-      router: { replace: () => {}, push: () => {} },
-      useLocalSearchParams: () => ({ paymentId: '88' }),
+    'react-router-dom': {
+      useNavigate: () => () => {},
+      useSearchParams: () => [new URLSearchParams('paymentId=88')],
     },
-    'react-native': {
-      ActivityIndicator: 'ActivityIndicator',
-      Alert: { alert: () => {} },
-      Platform: { OS: 'ios' },
-      Pressable: 'Pressable',
-      RefreshControl: 'RefreshControl',
-      ScrollView: 'ScrollView',
-      StyleSheet: { create: (x) => x },
-      Text: 'Text',
-      useWindowDimensions: () => ({ width: 390 }),
-      View: 'View',
+    '@/components/AppIcon': { AppIcon: 'AppIcon' },
+    '@/components/QrCodeView': { QrCodeView: 'QrCodeView' },
+    '@/components/ShopCheckoutUi': { ShopRow: 'ShopRow' },
+    '@/components/SubPageHeader': { SubPageHeader: 'SubPageHeader' },
+    '@/components/UiFeedback': { useUiFeedback: () => ({ alert: async () => {} }) },
+    '@/constants/theme': {
+      AuthColors: {
+        lime: '#c3f400',
+        text: '#fff',
+        muted: '#999',
+        error: '#f88',
+        surface: '#111',
+        surfaceHigh: '#222',
+        surfaceLowest: '#000',
+      },
     },
-    'react-native-qrcode-svg': { __esModule: true, default: 'QRCode' },
-    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    '@/constants/theme': { AuthColors: { lime: '#c3f400', text: '#fff', muted: '#999', error: '#f88', surface: '#111', surfaceHigh: '#222', surfaceLowest: '#000' } },
+    '@/hooks/use-page-title': { usePageTitle: () => {} },
+    '@/lib/clipboard': { copyToClipboard: async () => true },
     '@/lib/package-logic': { formatVND: (n) => `${n}đ` },
     '@/lib/payment-api': {
-      backendPaymentMethodNames: { CHUYEN_KHOAN: 'Chuyển khoản', TIEN_MAT: 'Tại quầy', THE: 'Thẻ' },
+      backendPaymentMethodNames: {
+        CHUYEN_KHOAN: 'Chuyển khoản',
+        TIEN_MAT: 'Tại quầy',
+        THE: 'Thẻ',
+      },
       getPackagePaymentDetail: async () => detailResponse,
     },
   };
@@ -71,7 +76,10 @@ function renderPackagePayment(detailResponse) {
     },
   };
 
-  const source = fs.readFileSync(path.join(__dirname, '../src/app/package-payment.tsx'), 'utf8');
+  const source = fs.readFileSync(
+    path.join(__dirname, '../src/pages/PackagePaymentPage.tsx'),
+    'utf8'
+  );
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -86,13 +94,23 @@ function renderPackagePayment(detailResponse) {
   };
   const all = (node) =>
     node && typeof node === 'object'
-      ? [node, ...(Array.isArray(node.props?.children) ? node.props.children : [node.props?.children]).flatMap(all)]
+      ? [
+          node,
+          ...(Array.isArray(node.props?.children)
+            ? node.props.children
+            : [node.props?.children]
+          ).flatMap(all),
+        ]
       : [];
 
-  return { render, runEffects: () => effects.forEach((fn) => fn()), nodes: () => all(tree) };
+  return {
+    render,
+    runEffects: () => effects.forEach((fn) => fn()),
+    nodes: () => all(tree),
+  };
 }
 
-test('package-payment renders dynamic VietQR code when server provides transfer payload', async () => {
+test('PackagePaymentPage renders QrCodeView when server provides transfer payload', async () => {
   const screen = renderPackagePayment({
     ThanhToanID: 88,
     DangKyID: 19,
@@ -125,13 +143,13 @@ test('package-payment renders dynamic VietQR code when server provides transfer 
   await tick();
   screen.render();
 
-  const qrNode = screen.nodes().find((n) => n.type === 'QRCode');
-  assert.ok(qrNode, 'Expected dynamic QRCode component');
+  const qrNode = screen.nodes().find((n) => n.type === 'QrCodeView');
+  assert.ok(qrNode, 'Expected QrCodeView component');
   assert.equal(qrNode.props.value, '000201010212...6304ABCD');
   assert.ok(screen.nodes().some((n) => n.props?.children === '19036000000001'));
 });
 
-test('package-payment hides QRCode and warns if bank transfer config is missing', async () => {
+test('PackagePaymentPage hides QrCodeView and warns if bank transfer config is missing', async () => {
   const screen = renderPackagePayment({
     ThanhToanID: 88,
     DangKyID: 19,
@@ -157,7 +175,10 @@ test('package-payment hides QRCode and warns if bank transfer config is missing'
   await tick();
   screen.render();
 
-  assert.equal(screen.nodes().some((n) => n.type === 'QRCode'), false);
+  assert.equal(
+    screen.nodes().some((n) => n.type === 'QrCodeView'),
+    false
+  );
   assert.ok(
     screen.nodes().some(
       (n) =>

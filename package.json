@@ -4,7 +4,7 @@
   "scripts": {
     "check:be": "npm --prefix BE run check",
     "check:website": "npm --prefix Website run lint && npm --prefix Website run build",
-    "check:mobile": "npm --prefix Mobile run typecheck && npm --prefix Mobile run lint",
+    "check:mobile": "npm --prefix Mobile run typecheck && npm --prefix Mobile run lint && npm --prefix Mobile run build",
     "check": "npm run check:be && npm run check:website && npm run check:mobile",
     "worker:check": "npm --prefix BE run worker:check",
     "smoke:live": "node BE/scripts/smoke-live.mjs",

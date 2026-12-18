@@ -13,6 +13,7 @@ export function parseSmokeArgs(argv = []) {
   const parsed = {
     apiUrl: process.env.SMOKE_API_URL || '',
     webUrl: process.env.SMOKE_WEB_URL || '',
+    mobileUrl: process.env.SMOKE_MOBILE_URL || '',
     origin: process.env.SMOKE_CORS_ORIGIN || '',
     mediaUrl: process.env.SMOKE_MEDIA_URL || '',
     token: process.env.SMOKE_BEARER_TOKEN || '',
@@ -28,6 +29,9 @@ export function parseSmokeArgs(argv = []) {
       i += 1;
     } else if ((arg === '--web' || arg === '-w') && next) {
       parsed.webUrl = next;
+      i += 1;
+    } else if ((arg === '--mobile' || arg === '-p') && next) {
+      parsed.mobileUrl = next;
       i += 1;
     } else if ((arg === '--origin' || arg === '-o') && next) {
       parsed.origin = next;
@@ -49,7 +53,8 @@ export function parseSmokeArgs(argv = []) {
 
   parsed.apiUrl = normalizeBaseUrl(parsed.apiUrl);
   parsed.webUrl = normalizeBaseUrl(parsed.webUrl);
-  parsed.origin = normalizeBaseUrl(parsed.origin || parsed.webUrl);
+  parsed.mobileUrl = normalizeBaseUrl(parsed.mobileUrl);
+  parsed.origin = normalizeBaseUrl(parsed.origin || parsed.webUrl || parsed.mobileUrl);
   parsed.mediaUrl = String(parsed.mediaUrl || '').trim();
   parsed.token = String(parsed.token || '').trim();
   return parsed;
@@ -75,6 +80,7 @@ async function fetchJsonOrText(fetchFn, url, init = {}, timeoutMs = 12000) {
 export async function runSmokeChecks({
   apiUrl,
   webUrl = '',
+  mobileUrl = '',
   origin = '',
   mediaUrl = '',
   token = '',
@@ -84,9 +90,10 @@ export async function runSmokeChecks({
 } = {}) {
   const baseApi = normalizeBaseUrl(apiUrl);
   const baseWeb = normalizeBaseUrl(webUrl);
-  const corsOrigin = normalizeBaseUrl(origin || baseWeb);
-  if (!baseApi && !baseWeb) {
-    throw new Error('Cần truyền ít nhất --api <url> hoặc --web <url> để chạy smoke test.');
+  const baseMobile = normalizeBaseUrl(mobileUrl);
+  const corsOrigin = normalizeBaseUrl(origin || baseWeb || baseMobile);
+  if (!baseApi && !baseWeb && !baseMobile) {
+    throw new Error('Cần truyền ít nhất --api <url>, --web <url> hoặc --mobile <url> để chạy smoke test.');
   }
   if (typeof fetchFn !== 'function') {
     throw new Error('Global fetch không khả dụng.');
@@ -233,6 +240,52 @@ export async function runSmokeChecks({
     });
   }
 
+  if (baseMobile) {
+    await check('Mobile PWA root HTML + security headers', async () => {
+      const { res, text } = await fetchJsonOrText(fetchFn, `${baseMobile}/`, {}, timeoutMs);
+      if (res.status !== 200 || !/<html/i.test(text) || !/<div id="root"/i.test(text)) {
+        throw new Error(`Unexpected Mobile PWA root response (${res.status})`);
+      }
+      return '200 HTML';
+    });
+
+    await check('Mobile PWA manifest & Service Worker', async () => {
+      const [{ res: manifestRes, json: manifest }, { res: swRes, text: swText }] = await Promise.all([
+        fetchJsonOrText(fetchFn, `${baseMobile}/manifest.webmanifest`, {}, timeoutMs),
+        fetchJsonOrText(fetchFn, `${baseMobile}/sw.js`, {}, timeoutMs),
+      ]);
+      if (manifestRes.status !== 200 || !manifest?.name || !Array.isArray(manifest?.icons)) {
+        throw new Error(`Invalid Mobile PWA manifest (${manifestRes.status})`);
+      }
+      if (swRes.status !== 200 || !/addEventListener\(['"]fetch['"]/.test(swText)) {
+        throw new Error(`Invalid Mobile PWA Service Worker (${swRes.status})`);
+      }
+      return '200 manifest + sw.js';
+    });
+
+    if (baseApi) {
+      await check('Mobile PWA CORS preflight', async () => {
+        const res = await fetchFn(`${baseApi}/auth/login`, {
+          method: 'OPTIONS',
+          headers: {
+            Origin: baseMobile,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'Content-Type,Authorization',
+          },
+          signal:
+            typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+              ? AbortSignal.timeout(timeoutMs)
+              : undefined,
+        });
+        const allowOrigin = res.headers.get('access-control-allow-origin');
+        if (![200, 204].includes(res.status) || (allowOrigin !== '*' && allowOrigin !== baseMobile)) {
+          throw new Error(`Mobile CORS preflight rejected (${res.status}, allow-origin=${allowOrigin})`);
+        }
+        return `${res.status} (${allowOrigin})`;
+      });
+    }
+  }
+
   if (mediaUrl) {
     await check('Media CDN asset', async () => {
       const res = await fetchFn(mediaUrl, {
@@ -257,9 +310,9 @@ export async function runSmokeChecks({
 
 async function main() {
   const args = parseSmokeArgs(process.argv.slice(2));
-  if (!args.apiUrl && !args.webUrl) {
+  if (!args.apiUrl && !args.webUrl && !args.mobileUrl) {
     console.log(
-      'Usage: node BE/scripts/smoke-live.mjs --api <WORKER_URL> [--web <PAGES_URL>] [--origin <CORS_ORIGIN>] [--media <IMAGE_URL>] [--allow-degraded-db]',
+      'Usage: node BE/scripts/smoke-live.mjs --api <WORKER_URL> [--web <PAGES_URL>] [--mobile <MOBILE_PWA_URL>] [--origin <CORS_ORIGIN>] [--media <IMAGE_URL>] [--allow-degraded-db]',
     );
     process.exit(1);
   }

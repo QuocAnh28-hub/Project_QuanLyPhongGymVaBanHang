@@ -1,4 +1,14 @@
-import type { ImageSourcePropType } from 'react-native';
+import duffleProImage from '@/assets/packages/diamond/enrollment/duffle-pro.jpg';
+import ptTrainingImage from '@/assets/packages/diamond/enrollment/pt-training.jpg';
+import shakerProImage from '@/assets/packages/diamond/enrollment/shaker-pro.jpg';
+import diamondClubImage from '@/assets/packages/diamond/diamond-club.jpg';
+import bodypumpImage from '@/assets/packages/diamond/classes/bodypump.jpg';
+import rpmCyclingImage from '@/assets/packages/diamond/classes/rpm-cycling.jpg';
+import powerYogaImage from '@/assets/packages/diamond/classes/power-yoga.jpg';
+import boxingKickfitImage from '@/assets/packages/diamond/classes/boxing-kickfit.jpg';
+import zumbaNeonImage from '@/assets/packages/diamond/classes/zumba-neon.jpg';
+import quocNamAvatar from '@/assets/packages/diamond/reviews/quoc-nam.jpg';
+import thaoMyAvatar from '@/assets/packages/diamond/reviews/thao-my.jpg';
 import { diamondDurations } from '@/lib/package-logic';
 
 export type PackageClass = {
@@ -8,34 +18,33 @@ export type PackageClass = {
   kcal: number;
   description: string;
   tag: string;
-  image: ImageSourcePropType;
+  image: string;
 };
+
 export const enrollmentGifts = [
   {
     id: 'duffle',
     quantity: 1,
     name: 'Túi trống thể thao QA-Gym Duffle Pro',
     detail: 'Trị giá 850.000₫ · Miễn phí',
-    image:
-      require('../../assets/packages/diamond/enrollment/duffle-pro.jpg') as ImageSourcePropType,
+    image: duffleProImage,
   },
   {
     id: 'shaker',
     quantity: 1,
     name: 'Bình lắc Shaker Pro 800ml cách nhiệt',
     detail: 'Trị giá 320.000₫ · Miễn phí',
-    image:
-      require('../../assets/packages/diamond/enrollment/shaker-pro.jpg') as ImageSourcePropType,
+    image: shakerProImage,
   },
   {
     id: 'pt-gift',
     quantity: 3,
     name: 'Buổi huấn luyện viên cá nhân 1-1 (PT)',
     detail: 'Đo InBody & xây dựng lộ trình tập',
-    image:
-      require('../../assets/packages/diamond/enrollment/pt-training.jpg') as ImageSourcePropType,
+    image: ptTrainingImage,
   },
 ] as const;
+
 export const homeClubs = [
   {
     id: 'khoai-chau',
@@ -43,13 +52,14 @@ export const homeClubs = [
     address: 'Thị trấn Khoái Châu, Huyện Khoái Châu, Hưng Yên',
   },
 ] as const;
+
 export const diamondPackage = {
   id: 'diamond-all-access',
   name: 'Diamond All-Access Pass',
   tier: 'QA-GYM ELITE CLUB',
   description:
     'Trải nghiệm huấn luyện đỉnh cao không giới hạn tại toàn bộ không gian phòng tập hạng sang.',
-  hero: require('../../assets/packages/diamond/diamond-club.jpg') as ImageSourcePropType,
+  hero: diamondClubImage,
   durations: diamondDurations,
   rating: 4.9,
   reviewCount: '850+ Hội viên',
@@ -127,7 +137,7 @@ export const diamondPackage = {
       tag: 'Les Mills',
       description:
         'Đốt cháy 600 calo với các bài nâng tạ nhịp điệu nhanh toàn thân.',
-      image: require('../../assets/packages/diamond/classes/bodypump.jpg'),
+      image: bodypumpImage,
     },
     {
       id: 'rpm',
@@ -137,7 +147,7 @@ export const diamondPackage = {
       tag: 'Cardio Peak',
       description:
         'Đua xe đạp trong nhà theo nhịp điệu âm nhạc điện tử tràn đầy năng lượng.',
-      image: require('../../assets/packages/diamond/classes/rpm-cycling.jpg'),
+      image: rpmCyclingImage,
     },
     {
       id: 'yoga',
@@ -147,7 +157,7 @@ export const diamondPackage = {
       tag: 'Mind & Body',
       description:
         'Tăng cường độ dẻo dai cơ bắp, cân bằng và giảm stress hiệu quả.',
-      image: require('../../assets/packages/diamond/classes/power-yoga.jpg'),
+      image: powerYogaImage,
     },
     {
       id: 'boxing',
@@ -157,7 +167,7 @@ export const diamondPackage = {
       tag: 'Combat',
       description:
         'Kỹ thuật đấm đá đối kháng kết hợp rèn luyện sức bền tốc độ cao.',
-      image: require('../../assets/packages/diamond/classes/boxing-kickfit.jpg'),
+      image: boxingKickfitImage,
     },
     {
       id: 'zumba',
@@ -167,7 +177,7 @@ export const diamondPackage = {
       tag: 'Dance High',
       description:
         'Bùng nổ cùng vũ đạo latin cuồng nhiệt dưới hệ thống âm thanh vòm club.',
-      image: require('../../assets/packages/diamond/classes/zumba-neon.jpg'),
+      image: zumbaNeonImage,
     },
   ] as PackageClass[],
   reviews: [
@@ -175,8 +185,7 @@ export const diamondPackage = {
       id: 'nam',
       name: 'Trần Quốc Nam',
       detail: 'Hội viên Diamond • 14 tháng tập',
-      avatar:
-        require('../../assets/packages/diamond/reviews/quoc-nam.jpg') as ImageSourcePropType,
+      avatar: quocNamAvatar,
       quote:
         '"Gói Diamond cực kỳ đáng tiền! Cơ sở vật chất chuẩn quốc tế, phòng sauna đá muối sau mỗi buổi tập nặng giúp hồi phục cơ siêu nhanh. Mình thường dắt bạn đi tập cùng vào Chủ nhật rất vui."',
     },
@@ -184,8 +193,7 @@ export const diamondPackage = {
       id: 'my',
       name: 'Hoàng Thảo My',
       detail: 'Hội viên Diamond • 8 tháng tập',
-      avatar:
-        require('../../assets/packages/diamond/reviews/thao-my.jpg') as ImageSourcePropType,
+      avatar: thaoMyAvatar,
       quote:
         '"3 buổi 1-1 với Pro Master chỉnh lại hoàn toàn form Deadlift và Squat cho mình. Lớp Yoga và RPM phòng studio âm thanh siêu đỉnh, không hề nhàm chán!"',
     },

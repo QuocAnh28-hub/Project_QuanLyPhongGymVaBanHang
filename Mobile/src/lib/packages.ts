@@ -1,3 +1,4 @@
+import gymHeroImage from '@/assets/auth/login/gym-hero.jpg';
 import { diamondPackage } from '@/constants/package-detail';
 import { diamondDurations } from '@/lib/package-logic';
 
@@ -12,7 +13,9 @@ export type PrivilegeCode =
   | 'SMART_LOCKER'
   | 'DETOX'
   | 'PRO_SHOP_DISCOUNT';
+
 export type Availability = 'active' | 'inactive' | 'sold_out' | 'coming_soon';
+
 export type PackageDuration = {
   durationId?: number;
   months: number;
@@ -26,13 +29,14 @@ export type PackageDuration = {
   subtitle: string;
   badge?: string;
 };
+
 export type GymPackage = {
   id: string;
   apiId: number;
   name: string;
   tier: string;
   description: string;
-  hero: typeof diamondPackage.hero;
+  hero: string;
   durations: readonly PackageDuration[];
   rating: number;
   reviewCount: string;
@@ -76,6 +80,7 @@ function durations(monthly: number): PackageDuration[] {
     };
   });
 }
+
 const privilege = (
   id: string,
   code: PrivilegeCode | undefined,
@@ -91,14 +96,16 @@ const privilege = (
   icon: 'checkmark-circle-outline',
   accent: 'lime',
 });
+
 const shared = {
-  hero: require('../../assets/auth/login/gym-hero.jpg') as typeof diamondPackage.hero,
+  hero: gymHeroImage,
   rating: 0,
   reviewCount: 'Chưa có đánh giá',
   classes: [],
   reviews: [],
   policies: [],
 } as const;
+
 export const packages: readonly GymPackage[] = [
   {
     ...shared,
@@ -194,8 +201,10 @@ export const packages: readonly GymPackage[] = [
     ],
   },
 ];
+
 export const getPackageById = (id: string) =>
   packages.find((item) => item.id === id) ?? null;
+
 export const getPackagePresentation = (apiId: number): GymPackage =>
   packages.find((item) => item.apiId === apiId) ?? {
     ...shared,
@@ -208,6 +217,7 @@ export const getPackagePresentation = (apiId: number): GymPackage =>
     privileges: [],
     availability: 'active',
   };
+
 export const getPackagePrice = (id: string, months: number) => {
   const option = getPackageById(id)?.durations.find(
     (row) => row.months === months
@@ -225,6 +235,7 @@ export const getPackagePrice = (id: string, months: number) => {
       }
     : null;
 };
+
 export function checkAccess(
   item: GymPackage | null,
   now = new Date()

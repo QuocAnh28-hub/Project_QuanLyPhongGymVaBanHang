@@ -1,12 +1,7 @@
 import { baseUrl } from './account-api';
+import { readRuntimeEnv } from './env';
 
-const defaultMediaBaseUrl = (
-  typeof process !== 'undefined' && process.env
-    ? process.env.EXPO_PUBLIC_MEDIA_BASE_URL || ''
-    : ''
-)
-  .trim()
-  .replace(/\/+$/, '');
+const defaultMediaBaseUrl = readRuntimeEnv().mediaBaseUrl.replace(/\/+$/, '');
 
 export function resolveMediaUrl(
   value: string | null | undefined,
@@ -24,7 +19,10 @@ export function resolveMediaUrl(
     if (customMediaBaseUrl && /^https?:\/\//i.test(customMediaBaseUrl)) {
       return `${customMediaBaseUrl.replace(/\/+$/, '')}/${image.replace(/^\/uploads\//, '')}`;
     }
-    return `${baseUrl}${image}`;
+    if (/^https?:\/\//i.test(baseUrl)) {
+      return `${baseUrl}${image}`;
+    }
+    return image;
   }
   return null;
 }

@@ -3,7 +3,11 @@ import { resolveMediaUrl } from './media-url';
 
 export { request as shopRequest };
 export class ShopApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export type ShopProduct = {
