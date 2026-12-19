@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 let role = 'STAFF';
+const observedSql = [];
+let forceMissingConfigOnUpdate = false;
 let settingsRow = {
   ConfigID: 1,
   FaceMode: 'OFF',
@@ -25,6 +27,7 @@ function makeDescriptor(seed = 0.25) {
 }
 
 function handleQuery(sql, params = []) {
+  observedSql.push(sql);
   if (sql.includes('FROM taikhoan')) {
     return [[{ TaiKhoanID: 9, Email: 'staff@gym.test', VaiTro: role, TrangThai: 'ACTIVE' }]];
   }
@@ -38,6 +41,9 @@ function handleQuery(sql, params = []) {
     return [[{ ...settingsRow }]];
   }
   if (sql.startsWith('UPDATE cauhinhcheckin')) {
+    if (forceMissingConfigOnUpdate) {
+      return [{ affectedRows: 0 }];
+    }
     settingsRow = {
       ...settingsRow,
       FaceMode: params[0],
@@ -48,7 +54,21 @@ function handleQuery(sql, params = []) {
       RequiredStableHits: Number(params[4]),
       CooldownSeconds: Number(params[5]),
     };
-    return [{ affectedRows: 1 }];
+    return [[{ ...settingsRow }]];
+  }
+  if (sql.startsWith('INSERT INTO cauhinhcheckin')) {
+    settingsRow = {
+      ...settingsRow,
+      ConfigID: 1,
+      FaceMode: params[0],
+      QrEnabled: 1,
+      SimilarityThreshold: Number(params[1]),
+      DistanceThreshold: Number(params[2]),
+      AutoCapture: Number(params[3]),
+      RequiredStableHits: Number(params[4]),
+      CooldownSeconds: Number(params[5]),
+    };
+    return [[{ ...settingsRow }]];
   }
   if (sql.includes('AS "totalActiveMembers"')) {
     return [[{ totalActiveMembers: 2, membersWithAvatar: 2, enrolledCount: enrolled.length }]];
@@ -341,6 +361,22 @@ test('Face Check-In settings, enrollment, verification, auto check-in and RBAC',
     // Remove enrolled face
     const delRes = await (await fetch(`${base}/enroll/8`, { method: 'DELETE', headers })).json();
     assert.equal(delRes.deleted, true);
+
+    // Hyperdrive safety: settings reads include NOW(), updates return RETURNING *, and upsert recovers missing row 1.
+    const settingsReadSql = observedSql.find((s) => s.includes('FROM cauhinhcheckin WHERE "ConfigID" = 1'));
+    assert.ok(settingsReadSql && /\bNOW\(\)/.test(settingsReadSql));
+    const settingsUpdateSql = observedSql.find((s) => s.startsWith('UPDATE cauhinhcheckin'));
+    assert.ok(settingsUpdateSql && /\bRETURNING \*/.test(settingsUpdateSql));
+
+    forceMissingConfigOnUpdate = true;
+    const upsertRes = await (await fetch(`${base}/settings`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ FaceMode: 'FACE_VERIFY', SimilarityThreshold: 65 }),
+    })).json();
+    forceMissingConfigOnUpdate = false;
+    assert.equal(upsertRes.settings.FaceMode, 'FACE_VERIFY');
+    assert.equal(upsertRes.settings.SimilarityThreshold, 65);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

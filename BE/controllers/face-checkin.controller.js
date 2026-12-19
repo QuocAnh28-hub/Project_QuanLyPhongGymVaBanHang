@@ -23,6 +23,7 @@ function handleError(res, error, fallback) {
 const FaceCheckinController = {
   getSettings: async (_req, res) => {
     try {
+      res.set('Cache-Control', 'no-store');
       res.json(await FaceCheckin.getOverview());
     } catch (error) {
       handleError(res, error, 'Không thể tải cấu hình nhận diện khuôn mặt.');
@@ -40,6 +41,7 @@ const FaceCheckinController = {
 
   listMembers: async (_req, res) => {
     try {
+      res.set('Cache-Control', 'no-store');
       res.json(await FaceCheckin.listMembers());
     } catch (error) {
       handleError(res, error, 'Không thể tải danh sách khuôn mặt hội viên.');

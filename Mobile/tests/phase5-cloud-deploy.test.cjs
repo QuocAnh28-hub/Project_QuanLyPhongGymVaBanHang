@@ -47,6 +47,9 @@ test('Mobile PWA .env.example, wrangler.toml, public headers/redirects, and scri
   assert.match(envExample, /VITE_API_URL=/);
   assert.match(envExample, /VITE_MEDIA_BASE_URL=/);
 
+  const envProd = fs.readFileSync(path.join(MOBILE_ROOT, '.env.production'), 'utf8');
+  assert.match(envProd, /VITE_API_URL=https:\/\//);
+
   const wranglerToml = fs.readFileSync(path.join(MOBILE_ROOT, 'wrangler.toml'), 'utf8');
   assert.match(wranglerToml, /name = "qa-gym-mobile"/);
   assert.match(wranglerToml, /pages_build_output_dir = "dist"/);
@@ -65,6 +68,7 @@ test('Mobile PWA .env.example, wrangler.toml, public headers/redirects, and scri
   assert.ok(pkg.scripts.check);
   assert.ok(pkg.scripts['pages:deploy']);
   assert.match(pkg.scripts['pages:deploy'], /--project-name=qa-gym-mobile/);
+  assert.match(pkg.scripts['pages:deploy'], /--branch=main/);
 
   const envSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'src/lib/env.ts'), 'utf8');
   assert.match(envSrc, /import\.meta\.env\.VITE_API_URL/);

@@ -79,6 +79,7 @@ import { apiRequest, fetchApiBlob } from './api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return apiRequest<T>(`checkin/admin/face/${path}`, {
+    cache: 'no-store',
     ...options,
     fallbackError: 'Yêu cầu nhận diện khuôn mặt thất bại.',
   })

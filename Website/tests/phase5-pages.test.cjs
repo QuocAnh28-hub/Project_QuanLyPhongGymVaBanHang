@@ -46,9 +46,13 @@ test('Website Cloudflare Pages config (_redirects, _headers, wrangler.toml, env,
   assert.match(envExample, /VITE_API_BASE_URL/);
   assert.match(envExample, /VITE_MEDIA_BASE_URL/);
 
+  const envProd = fs.readFileSync(path.join(WEBSITE_ROOT, '.env.production'), 'utf8');
+  assert.match(envProd, /VITE_API_BASE_URL=https:\/\//);
+
   const pkg = JSON.parse(fs.readFileSync(path.join(WEBSITE_ROOT, 'package.json'), 'utf8'));
   assert.ok(pkg.scripts['pages:dev']);
   assert.ok(pkg.scripts['pages:deploy']);
+  assert.match(pkg.scripts['pages:deploy'], /--branch=main/);
   assert.ok(pkg.scripts.check);
 
   const html = fs.readFileSync(path.join(WEBSITE_ROOT, 'index.html'), 'utf8');
@@ -62,6 +66,13 @@ test('Website production build assets preserve Cloudflare Pages files and resolv
   assert.ok(fs.existsSync(path.join(distDir, '_redirects')));
   assert.ok(fs.existsSync(path.join(distDir, '_headers')));
   assert.ok(fs.existsSync(path.join(distDir, 'face-models/tiny_face_detector_model-weights_manifest.json')));
+
+  const distEntryJs = fs
+    .readdirSync(path.join(distDir, 'assets'))
+    .filter((name) => /^index-.*\.js$/.test(name))
+    .map((name) => fs.readFileSync(path.join(distDir, 'assets', name), 'utf8'))
+    .join('\n');
+  assert.match(distEntryJs, /https:\/\/qa-gym-api\.quocanhs-gym\.workers\.dev/);
 
   const fakeWindow = { location: { origin: 'https://qa-gym.pages.dev' } };
   const apiMod = loadTsModule(

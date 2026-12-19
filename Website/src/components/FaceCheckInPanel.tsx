@@ -134,6 +134,7 @@ export default function FaceCheckInPanel({
   const [cameraOpen, setCameraOpen] = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
+  const [togglingCamera, setTogglingCamera] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [syncProgress, setSyncProgress] = useState('')
   const [notice, setNotice] = useState('')
@@ -248,9 +249,13 @@ export default function FaceCheckInPanel({
   const settings = overview?.settings
   const cameraActive = Boolean(cameraOpen && settings && settings.FaceMode !== 'OFF')
 
-  const saveSettings = async (override?: Partial<FaceSettings>) => {
+  const saveSettings = async (
+    override?: Partial<FaceSettings>,
+    options: { showNotice?: boolean } = {}
+  ): Promise<boolean> => {
+    const showNotice = options.showNotice ?? true
     const base = draftSettings || settings
-    if (!base || savingSettings) return
+    if (!base || savingSettings) return false
     const next = { ...base, ...override }
     setSavingSettings(true)
     setError('')
@@ -265,34 +270,61 @@ export default function FaceCheckInPanel({
         RequiredStableHits: Number(next.RequiredStableHits),
         CooldownSeconds: Number(next.CooldownSeconds),
       })
-      setDraftSettings(response.settings)
-      setNotice(response.message)
-      if (response.settings.FaceMode === 'OFF') {
-        setCameraOpen(false)
+      const savedSettings = response.settings
+      setDraftSettings(savedSettings)
+      setOverview((current) =>
+        current ? { ...current, settings: savedSettings } : current
+      )
+      onSummaryChangeRef.current?.({
+        mode: savedSettings.FaceMode,
+        qrEnabled: savedSettings.QrEnabled,
+        enrolledCount: overview?.stats.enrolledCount ?? 0,
+        totalActiveMembers: overview?.stats.totalActiveMembers ?? 0,
+      })
+      if (showNotice) {
+        setNotice(response.message)
       }
+      setCameraOpen(savedSettings.FaceMode !== 'OFF')
       await loadData()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể lưu cài đặt.')
+      return false
     } finally {
       setSavingSettings(false)
     }
   }
 
   const toggleCamera = async () => {
-    if (savingSettings) return
+    if (savingSettings || togglingCamera) return
+    setError('')
+    setNotice('')
     if (cameraOpen) {
       setCameraOpen(false)
       setScanResult(null)
       setCapturedImage(null)
-      await saveSettings({ FaceMode: 'OFF' })
+      setTogglingCamera(true)
+      try {
+        await saveSettings({ FaceMode: 'OFF' }, { showNotice: false })
+      } finally {
+        setTogglingCamera(false)
+      }
       return
     }
     setCameraError('')
     setScanResult(null)
     setCapturedImage(null)
     setCameraOpen(true)
-    if (!settings || settings.FaceMode === 'OFF') {
-      await saveSettings({ FaceMode: preferredMode })
+    if (!settings || settings.FaceMode !== preferredMode) {
+      setTogglingCamera(true)
+      try {
+        const ok = await saveSettings({ FaceMode: preferredMode }, { showNotice: false })
+        if (!ok) {
+          setCameraOpen(false)
+        }
+      } finally {
+        setTogglingCamera(false)
+      }
     }
   }
 
@@ -736,10 +768,16 @@ export default function FaceCheckInPanel({
           <button
             type="button"
             className={cameraOpen ? 'face-danger' : 'face-primary'}
-            disabled={savingSettings || !settings}
+            disabled={savingSettings || togglingCamera || !settings}
             onClick={() => void toggleCamera()}
           >
-            {cameraOpen ? 'Tắt Camera' : 'Bật Camera'}
+            {togglingCamera
+              ? cameraOpen
+                ? 'Đang bật…'
+                : 'Đang tắt…'
+              : cameraOpen
+                ? 'Tắt Camera'
+                : 'Bật Camera'}
           </button>
 
           <button type="button" onClick={() => setShowSettings((value) => !value)}>

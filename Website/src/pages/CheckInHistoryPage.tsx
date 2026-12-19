@@ -188,7 +188,7 @@ export default function CheckInHistoryPage() {
       </section>
       <section className="audit-card">
         <header>
-          <h2>⌕ DỮ LIỆU CHECK-IN TỪ MYSQL</h2>
+          <h2>⌕ DỮ LIỆU CHECK-IN</h2>
         </header>
         {loading && <div className="empty-state">Đang tải...</div>}
         {error && <div className="empty-state">{error}</div>}

@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "pages:dev": "node ../BE/node_modules/wrangler/bin/wrangler.js pages dev dist",
-    "pages:deploy": "npm run build && node ../BE/node_modules/wrangler/bin/wrangler.js pages deploy dist --project-name=qa-gym-mobile",
+    "pages:deploy": "npm run build && node ../BE/node_modules/wrangler/bin/wrangler.js pages deploy dist --project-name=qa-gym-mobile --branch=main",
     "check": "npm run typecheck && npm run lint && npm run build && npm test",
     "test": "node --test tests/*.cjs"
   },

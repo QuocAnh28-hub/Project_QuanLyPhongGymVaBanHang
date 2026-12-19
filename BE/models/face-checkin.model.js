@@ -74,7 +74,10 @@ function validateDescriptor(input) {
 }
 
 async function readSettings(query = db.promise()) {
-  const [rows] = await query.query('SELECT * FROM cauhinhcheckin WHERE "ConfigID" = 1 LIMIT 1');
+  // Include NOW() so Cloudflare Hyperdrive treats settings reads as uncacheable after writes.
+  const [rows] = await query.query(
+    'SELECT *, NOW() AS "_freshAt" FROM cauhinhcheckin WHERE "ConfigID" = 1 LIMIT 1'
+  );
   return normalizeSettingsRow(rows[0] || DEFAULT_SETTINGS);
 }
 
@@ -249,7 +252,8 @@ const FaceCheckin = {
         (SELECT COUNT(*)::int FROM hoivien WHERE "TrangThai" = 'ACTIVE') AS "totalActiveMembers",
         (SELECT COUNT(*)::int FROM hoivien WHERE "TrangThai" = 'ACTIVE' AND "AnhDaiDien" IS NOT NULL AND "AnhDaiDien" <> '') AS "membersWithAvatar",
         (SELECT COUNT(*)::int FROM hoivienkhuonmat km INNER JOIN hoivien hv ON hv."HoiVienID" = km."HoiVienID"
-         WHERE hv."TrangThai" = 'ACTIVE' AND hv."AnhDaiDien" IS NOT NULL AND hv."AnhDaiDien" <> '' AND km."AnhNguon" = hv."AnhDaiDien") AS "enrolledCount"
+         WHERE hv."TrangThai" = 'ACTIVE' AND hv."AnhDaiDien" IS NOT NULL AND hv."AnhDaiDien" <> '' AND km."AnhNguon" = hv."AnhDaiDien") AS "enrolledCount",
+        NOW() AS "_freshAt"
     `);
     const [recentLogs] = await q.query(`
       SELECT l."LogID", l."HoiVienID", hv."HoTen", l."KetQua", l."DoTuongDong", l."KhoangCach", l."LyDo", l."CheDo",
@@ -299,13 +303,37 @@ const FaceCheckin = {
     }
     const autoCapture = input.AutoCapture === undefined ? current.AutoCapture : Boolean(input.AutoCapture);
 
-    await db.promise().query(
+    const [updatedRows] = await db.promise().query(
       `UPDATE cauhinhcheckin
        SET "FaceMode" = $1, "QrEnabled" = TRUE, "SimilarityThreshold" = $2, "DistanceThreshold" = $3,
            "AutoCapture" = $4, "RequiredStableHits" = $5, "CooldownSeconds" = $6
-       WHERE "ConfigID" = 1`,
+       WHERE "ConfigID" = 1
+       RETURNING *`,
       [faceMode, Number(similarityThreshold.toFixed(2)), Number(distanceThreshold.toFixed(4)), autoCapture, requiredStableHits, cooldownSeconds],
     );
+    if (updatedRows && updatedRows[0]) {
+      return normalizeSettingsRow(updatedRows[0]);
+    }
+    if (Number(updatedRows?.affectedRows) === 0) {
+      const [insertedRows] = await db.promise().query(
+        `INSERT INTO cauhinhcheckin
+           ("ConfigID", "FaceMode", "QrEnabled", "SimilarityThreshold", "DistanceThreshold", "AutoCapture", "RequiredStableHits", "CooldownSeconds")
+         VALUES (1, $1, TRUE, $2, $3, $4, $5, $6)
+         ON CONFLICT ("ConfigID") DO UPDATE
+         SET "FaceMode" = EXCLUDED."FaceMode",
+             "QrEnabled" = TRUE,
+             "SimilarityThreshold" = EXCLUDED."SimilarityThreshold",
+             "DistanceThreshold" = EXCLUDED."DistanceThreshold",
+             "AutoCapture" = EXCLUDED."AutoCapture",
+             "RequiredStableHits" = EXCLUDED."RequiredStableHits",
+             "CooldownSeconds" = EXCLUDED."CooldownSeconds"
+         RETURNING *`,
+        [faceMode, Number(similarityThreshold.toFixed(2)), Number(distanceThreshold.toFixed(4)), autoCapture, requiredStableHits, cooldownSeconds],
+      );
+      if (insertedRows && insertedRows[0]) {
+        return normalizeSettingsRow(insertedRows[0]);
+      }
+    }
     return readSettings();
   },
 
@@ -317,7 +345,8 @@ const FaceCheckin = {
         TO_CHAR(km."UpdatedAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS "FaceUpdatedAt",
         CASE WHEN km."HoiVienID" IS NOT NULL
           AND hv."AnhDaiDien" IS NOT NULL AND hv."AnhDaiDien" <> ''
-          AND km."AnhNguon" = hv."AnhDaiDien" THEN 1 ELSE 0 END AS "HasFace"
+          AND km."AnhNguon" = hv."AnhDaiDien" THEN 1 ELSE 0 END AS "HasFace",
+        NOW() AS "_freshAt"
       FROM hoivien hv
       LEFT JOIN hoivienkhuonmat km ON km."HoiVienID" = hv."HoiVienID"
       ORDER BY "HasFace" DESC, hv."HoTen" ASC
